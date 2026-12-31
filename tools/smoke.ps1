@@ -803,6 +803,8 @@ Assert-Check ($state.files.selected -eq 1 -and $state.files.paths[1].EndsWith("T
 Start-TestNotes
 try{
     Wait-LinkedText 231 'restart restores selected file'
+    Assert-Check ((Invoke-WorkspaceTest 240).ToInt32() -eq 1) 'linked editor snapshot preserves local note'
+    Assert-Check ((Invoke-WorkspaceTest 241).ToInt32() -eq 1 -and [IO.File]::ReadAllText($todo) -eq '合成任务 · 已编辑') 'linked write restores local editor and updates only the file'
     [IO.File]::WriteAllText("$project/临时.md","外部更新")
     [IO.File]::Move("$project/临时.md",$todo,$true)
     Wait-LinkedText 233 'directory notification observes atomic replacement'

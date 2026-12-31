@@ -1,12 +1,31 @@
 # 轻笺 · LeafNote Desktop
 
-轻笺是一款用 Rust 和 Win32 编写的 Windows 桌面便签工具。每张便签可独立设置置顶、折叠、外观和版式。
+把项目的 `TODO.md`、会议笔记和周末计划贴在 Windows 桌面上。每张便签都能单独置顶、折叠、换主题，也可以按工作区一起切换。
 
-![海岸封面](assets/sea.jpg)
+**[下载 Windows x64 便携版](https://github.com/yunyouren/LeafNote-Desktop/releases/download/v0.9.41/LeafNote-0.9.41-windows-x64.zip)**　·　[版本说明与校验值](https://github.com/yunyouren/LeafNote-Desktop/releases/tag/v0.9.41)　·　[English](README.en.md)
 
-- 把项目的 TODO、README 等 Markdown 文件关联到同一张便签，按 Ctrl+Tab 切换。
-- 用工作区隔开不同项目，通过管理中心搜索和批量移动便签。
-- 按 Ctrl+E 打开设置中心，混搭主题组件，选择四方格、康奈尔或看板等版式。
+| 带封面的 Markdown 便签 | 关联本地文件 |
+| :--- | :--- |
+| ![周末手记，海岸封面下的行程清单](docs/screenshots/coast.png) | ![同一张便签内切换 TODO、README 和 DONE 文件](docs/screenshots/tabs.png) |
+
+## 第一次使用
+
+1. 解压整个 ZIP，运行 `轻笺主题版.exe`。保留旁边的 `外观设置.exe` 和 `assets` 文件夹。无需安装 Rust 或 Python。
+2. 按 **Ctrl+N** 新建便签，按 **F2** 改标题。写完用 **Ctrl+Enter** 回到阅读状态。
+3. 把项目文件夹拖到阅读状态的便签上，轻笺会查找根目录的 TODO、README、DONE 等常用 Markdown 文件。用 **Ctrl+Tab** 切换标签。
+4. 右键便签进入「便签分组」，把同一项目的便签放在一起。通过托盘切换工作区，管理中心仍可搜索其他组。
+
+**编辑关联文件前**，请确认目标路径。文件默认以阅读态打开，选择「编辑当前文件」后，完成编辑会尝试写回原件。只想查看时可开启「只读锁定」。发生冲突时建议先取消并核对内容。「合并」会将外部版本与本地版本前后拼接。
+
+## 按自己的习惯排版
+
+按 **Ctrl+E** 打开设置中心。可以直接套用样式，也可以保留喜欢的封面，单独替换纸色、字体或阴影。内容版式支持四方格、康奈尔、看板和周计划等。
+
+![轻笺设置中心，左侧导航、中间外观选项和右侧实时预览](docs/screenshots/appearance.png)
+
+三张图均使用合成内容，在 125% 缩放下从隔离测试版采集。便签取自原生窗口绘制帧，设置中心取自 WinForms 窗口，未包含桌面合成效果。
+
+想制作自己的主题？下载 [创作工具](https://github.com/yunyouren/LeafNote-Desktop/releases/download/v0.9.41/LeafNote-0.9.41-creator.zip)，按 [创作指南](创作指南.txt) 配置 Python 环境。日常使用只需要便携版。
 
 ## 从源码构建
 

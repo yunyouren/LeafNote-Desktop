@@ -44,6 +44,12 @@ pub(crate) unsafe fn contents(e: HWND) -> String {
 pub(crate) unsafe fn save_before_exit() -> bool {
     for h in handles() {
         title_end(h, true);
+        if files::editing(h) {
+            theme::edit(h, false);
+            if files::editing(h) {
+                return false;
+            }
+        }
     }
     save()
 }

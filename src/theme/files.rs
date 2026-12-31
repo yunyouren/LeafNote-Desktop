@@ -1,4 +1,4 @@
-//! Local Markdown tabs never put external text into the note's RichEdit or snapshot.
+//! Keep the local note separate while a linked file uses its editor.
 use super::*;
 use std::{
     io::{Read, Write},
@@ -132,7 +132,7 @@ pub struct Reader {
     ticks: u8,
     original_scroll: usize,
     mark: Option<Mark>,
-    editing: bool,
+    pub(super) original: Option<String>,
 }
 #[derive(Clone, Copy)]
 struct Mark {
@@ -172,11 +172,7 @@ fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
         .replace("\r\n", "\n")
         .replace('\r', "\n");
     Ok((
-        if text.is_empty() {
-            "文件为空".into()
-        } else {
-            text
-        },
+        text,
         Mark {
             fingerprint: fingerprint(&bytes),
             modified: info.modified().ok(),
@@ -186,6 +182,7 @@ fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
         },
     ))
 }
+#[cfg(test)]
 fn read(path: &Path) -> Result<String, &'static str> {
     Ok(read_snapshot(path)?.0)
 }
@@ -235,10 +232,15 @@ pub unsafe fn suspend(h: HWND) {
     KillTimer(h, TIMER);
     with(h, |v| {
         v.reader.watch = None;
-        v.reader.text = Rc::default();
+        if v.reader.original.is_none() {
+            v.reader.text = Rc::default();
+        }
     });
 }
 pub unsafe fn start(h: HWND) {
+    if editing(h) {
+        return;
+    }
     suspend(h);
     let Some(path) = with(h, |v| {
         let t = &v.n.files;
@@ -258,24 +260,30 @@ pub unsafe fn start(h: HWND) {
     SetTimer(h, TIMER, 750, None);
 }
 fn reload(h: HWND, p: &Path) -> bool {
-    let result = read(p);
+    let result = read_snapshot(p);
     let error = result.is_err();
-    let text = result.unwrap_or_else(String::from);
+    let (text, mark) = match result {
+        Ok((t, m)) => (t, Some(m)),
+        Err(e) => (e.into(), None),
+    };
     with(h, |v| {
         let r = &mut v.reader;
+        r.mark = mark;
         if error == r.error && text == r.text.as_ref() {
             return false;
         }
         r.error = error;
         r.text = Rc::from(text);
-        r.mark = read_snapshot(p).ok().map(|(_, mark)| mark);
         true
     })
 }
 pub fn editing(h: HWND) -> bool {
-    with(h, |v| v.reader.editing)
+    with(h, |v| v.reader.original.is_some())
 }
 pub unsafe fn begin_edit(h: HWND) -> bool {
+    if !active(h) || editing(h) || with(h, |v| v.editing || v.n.fold || v.reader.mark.is_none()) {
+        return false;
+    }
     if with(h, |v| {
         v.n.files.locked || v.reader.mark.is_some_and(|m| m.readonly)
     }) {
@@ -284,9 +292,13 @@ pub unsafe fn begin_edit(h: HWND) -> bool {
     }
     let text = text(h);
     let e = with(h, |v| v.edit);
-    SendMessageW(e, 0xb1, 0, -1);
-    SendMessageW(e, 0xc2, 0, wide(&text).as_ptr() as isize);
-    with(h, |v| v.reader.editing = true);
+    let original = contents(e);
+    with(h, |v| v.reader.original = Some(original));
+    if SetWindowTextW(e, wide(&text).as_ptr()) == 0 {
+        with(h, |v| v.reader.original = None);
+        return false;
+    }
+    SendMessageW(e, 0xcd, 0, 0);
     super::edit(h, true);
     true
 }
@@ -295,6 +307,14 @@ pub unsafe fn toggle_lock(h: HWND) {
     dirty();
 }
 pub unsafe fn save_as(h: HWND) {
+    if !active(h) || with(h, |v| v.reader.mark.is_none()) {
+        return;
+    }
+    let body = if editing(h) {
+        contents(with(h, |v| v.edit))
+    } else {
+        text(h).to_string()
+    };
     let Some(path) = super::pick_file(
         h,
         true,
@@ -304,24 +324,54 @@ pub unsafe fn save_as(h: HWND) {
     ) else {
         return;
     };
-    let text = contents(with(h, |v| v.edit));
-    if let Err(e) = write_atomic(&path, text.as_bytes()) {
+    if !handles().contains(&h) {
+        return;
+    }
+    if with(h, |v| {
+        v.n.files.path().is_some_and(|p| {
+            p.to_string_lossy()
+                .eq_ignore_ascii_case(&path.to_string_lossy())
+        })
+    }) {
+        warn("另存为请选择其他文件。");
+        return;
+    }
+    if let Err(e) = write_target(&path, body.as_bytes(), true) {
         warn(e)
     } else {
         dirty();
     }
 }
 unsafe fn write_atomic(path: &Path, data: &[u8]) -> Result<(), &'static str> {
-    let permissions = fs::metadata(path)
-        .map_err(|_| "原文件已不可访问。")?
-        .permissions();
+    write_target(path, data, false)
+}
+unsafe fn write_target(path: &Path, data: &[u8], allow_new: bool) -> Result<(), &'static str> {
+    if data.len() as u64 > MAX_BYTES {
+        return Err("文件超过 512 KiB，未写入。");
+    }
+    let permissions = match fs::metadata(path) {
+        Ok(info) if info.is_file() && !info.permissions().readonly() => Some(info.permissions()),
+        Err(e) if allow_new && e.kind() == std::io::ErrorKind::NotFound => None,
+        _ => return Err("文件已只读或不可访问。"),
+    };
     let tmp = path.with_extension(format!("md.{}.tmp", std::process::id()));
-    let mut f = fs::File::create(&tmp).map_err(|_| "无法创建临时文件，请检查目录权限。")?;
-    f.write_all(data)
-        .and_then(|_| f.sync_all())
-        .map_err(|_| "文件写入失败，编辑内容仍保留在便签中。")?;
-    fs::set_permissions(&tmp, permissions)
-        .map_err(|_| "无法保留原文件权限，编辑内容仍保留在便签中。")?;
+    let mut f = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&tmp)
+        .map_err(|_| "无法创建临时文件，请检查目录权限。")?;
+    let result = f.write_all(data).and_then(|_| f.sync_all()).and_then(|_| {
+        if let Some(mode) = permissions.as_ref() {
+            f.set_permissions(mode.clone())
+        } else {
+            Ok(())
+        }
+    });
+    drop(f);
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+        return Err("写入失败，编辑内容仍保留在便签中。");
+    }
     let Some(tmp_name) = tmp.to_str() else {
         return Err("文件路径无法转换。");
     };
@@ -331,7 +381,12 @@ unsafe fn write_atomic(path: &Path, data: &[u8]) -> Result<(), &'static str> {
     if MoveFileExW(
         wide(tmp_name).as_ptr(),
         wide(path_name).as_ptr(),
-        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        MOVEFILE_WRITE_THROUGH
+            | if permissions.is_some() {
+                MOVEFILE_REPLACE_EXISTING
+            } else {
+                0
+            },
     ) == 0
     {
         let _ = fs::remove_file(tmp);
@@ -343,9 +398,11 @@ pub unsafe fn finish_edit(h: HWND) -> bool {
     if !editing(h) {
         return true;
     }
-    let local = contents(with(h, |v| v.edit));
+    let local = contents(with(h, |v| v.edit))
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
     let Some(path) = with(h, |v| v.n.files.path().map(Path::to_owned)) else {
-        return true;
+        return false;
     };
     let Some(mark) = with(h, |v| v.reader.mark) else {
         return false;
@@ -354,6 +411,11 @@ pub unsafe fn finish_edit(h: HWND) -> bool {
         warn("原文件无法读取，编辑内容仍保留在轻笺中。");
         return false;
     };
+    if local == text(h).as_ref() {
+        restore_local(h);
+        start(h);
+        return true;
+    }
     let mut out = local.clone();
     if now.fingerprint != mark.fingerprint || now.modified != mark.modified {
         let Some(choice) = prompt(h, "文件已被外部修改", "合并 / 覆盖 / 取消") else {
@@ -369,10 +431,10 @@ pub unsafe fn finish_edit(h: HWND) -> bool {
         }
     }
     let mut data = Vec::new();
-    if mark.bom {
+    if now.bom {
         data.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
     }
-    let bytes = if mark.crlf {
+    let bytes = if now.crlf {
         out.replace("\n", "\r\n").into_bytes()
     } else {
         out.as_bytes().to_vec()
@@ -382,16 +444,19 @@ pub unsafe fn finish_edit(h: HWND) -> bool {
         warn(e);
         return false;
     }
-    with(h, |v| {
-        v.reader.editing = false;
-        v.reader.mark = read_snapshot(&path).ok().map(|(_, m)| m);
-        v.reader.text = Rc::from(out);
-    });
+    restore_local(h);
+    start(h);
     true
+}
+unsafe fn restore_local(h: HWND) {
+    let (e, original) = with(h, |v| (v.edit, v.reader.original.clone().unwrap()));
+    SetWindowTextW(e, wide(&original).as_ptr());
+    SendMessageW(e, 0xcd, 0, 0);
+    with(h, |v| v.reader.original = None);
 }
 pub unsafe fn tick(h: HWND) {
     let Some(path) = with(h, |v| {
-        if v.hidden || v.n.fold || v.n.files.selected.is_none() || v.reader.editing {
+        if v.hidden || v.n.fold || v.n.files.selected.is_none() || v.reader.original.is_some() {
             return None;
         }
         let r = &mut v.reader;
@@ -424,6 +489,9 @@ pub unsafe fn tick(h: HWND) {
 }
 unsafe fn update(h: HWND, change: impl FnOnce(&mut Tabs)) {
     edit(h, false);
+    if editing(h) {
+        return;
+    }
     with(h, |v| {
         let t = &mut v.n.files;
         if t.selected.is_none() {
@@ -758,6 +826,21 @@ mod tests {
         }
         fs::remove_file(&p).unwrap();
         assert!(read(&p).is_err());
+        fs::remove_dir(root).unwrap();
+    }
+    #[test]
+    fn save_as_creates_a_new_file_but_regular_save_requires_an_original() {
+        let root = std::env::temp_dir().join(format!("leaf-save-as-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let path = root.join("copy.md");
+        unsafe {
+            assert!(write_atomic(&path, b"lost").is_err());
+            write_target(&path, b"", true).unwrap();
+            assert_eq!(read_snapshot(&path).unwrap().0, "");
+            write_atomic(&path, b"test").unwrap();
+        }
+        assert_eq!(fs::read(&path).unwrap(), b"test");
+        fs::remove_file(path).unwrap();
         fs::remove_dir(root).unwrap();
     }
     #[test]

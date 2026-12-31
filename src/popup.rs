@@ -1348,7 +1348,7 @@ unsafe fn invoke(p: &Pop, id: i32, side: bool) {
             881 => files::toggle_lock(h),
             882 => {
                 if files::editing(h) {
-                    let _ = files::finish_edit(h);
+                    theme::edit(h, false);
                 }
             }
             883 => files::save_as(h),

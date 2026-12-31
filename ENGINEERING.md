@@ -2,6 +2,17 @@
 
 在 Windows 交互式桌面、PowerShell 7 下进入源码根目录。准备 Rust MSVC 工具链、rustfmt、Windows SDK、.NET Framework 4.x 的 Framework64 编译器及 Python 3.10+。创作测试依赖见 [requirements.txt](leafnote-theme-creator/scripts/requirements.txt)。首次构建需要 Cargo 源或已有缓存。普通用户只需便携版。
 
+## Windows x64 发布检查
+
+在新的 PowerShell 7 窗口中，从仓库根目录运行下列命令。输出目录必须尚不存在。映射用户目录以免 Rust 依赖把构建者的本机路径写入公开二进制。
+
+```powershell
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/build"
+pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
+```
+
+核对源码清单与 Git 文件列表、程序架构、签名状态和二进制中的本机路径。发布时将三个 ZIP 分别命名为 `LeafNote-版本-windows-x64.zip`、`LeafNote-版本-creator.zip` 和 `LeafNote-版本-source.zip`，按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。下载发布附件后重新校验三个包。
+
 ## 工程结构与模块边界
 
 `src/main.rs` 只做 crate 模块声明、跨模块重导出、少量平台无关辅助函数和 `main() -> app::run()`，不要把新的业务逻辑放回入口文件。
@@ -21,7 +32,7 @@
 
 ## Markdown 文件关联回归
 
-在源码根目录运行 qa smoke work/qa39。测试使用隔离合成项目目录，不访问用户真实文件。检查文件夹发现 TODO、DONE、README，标签切换与阅读位置，Ctrl+Tab，目录变化，外部替换，移走与恢复，隐藏后刷新，重启回读，关闭标签和共享导出脱敏。关联文件默认以阅读态打开，进入编辑后只有明确执行“保存到原文件”或“另存为”才会写入，外部修改必须先处理合并、覆盖或取消。
+在源码根目录运行 `pwsh -NoProfile -File tools/qa.ps1 -Mode smoke`。测试使用隔离合成项目目录，不访问用户真实文件。检查文件夹发现 TODO、DONE、README，标签切换与阅读位置，Ctrl+Tab，目录变化，外部替换，移走与恢复，隐藏后刷新，重启回读，关闭标签和共享导出脱敏。关联文件默认以阅读态打开，进入编辑后，完成编辑、切换标签和正常退出都可能触发写回。外部修改必须先处理合并、覆盖或取消。另存为输出副本，仍保持原关联。
 
 文件限制为本地盘符路径、UTF-8、512 KiB 以内，每张便签最多 32 个文件。文件变化使用父目录通知并以 750 毫秒定时器兜底。共享导出清空关联信息，避免把本机绝对路径带到其他设备。
 

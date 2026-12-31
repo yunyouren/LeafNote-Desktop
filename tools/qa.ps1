@@ -83,7 +83,7 @@ pub unsafe fn workspace_test(op:isize)->isize {
             return p.h as isize;
         }
         100..=149=>return a.get((op-100) as usize).copied().unwrap_or(nil()) as isize,
-        230..=239=>{
+        230..=241=>{
             let h=a[0];
             let _scale=display::window(h);
             let dir=path().with_file_name("项目");
@@ -97,6 +97,15 @@ pub unsafe fn workspace_test(op:isize)->isize {
                 236=>return (!files::active(h) && contents(with(h,|v|v.edit))=="原便签") as isize,
                 237=>return archive_ui::export(&path().with_file_name("分享.json"),&snapshot()).is_ok() as isize,
                 238=>open(h,0,POINT{x:0,y:0}),
+                240=>{
+                    if !files::begin_edit(h){return 0;}
+                    SetWindowTextW(with(h,|v|v.edit),wide("合成任务 · 已编辑").as_ptr());
+                    return (snapshot()[0].text=="原便签" && files::editing(h)) as isize;
+                }
+                241=>{
+                    theme::edit(h,false);
+                    return (!files::editing(h) && contents(with(h,|v|v.edit))=="原便签" && snapshot()[0].text=="原便签") as isize;
+                }
                 _=>return files::active(h) as isize
             }
             return 1;

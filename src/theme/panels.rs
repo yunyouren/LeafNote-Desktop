@@ -425,6 +425,11 @@ fn write_cell(n: &mut Note, s: &Session, value: String) {
 pub fn snapshot(v: &View, value: String) -> Note {
     let mut n = v.n.clone();
     n.files.remember(v.scroll);
+    // A linked document temporarily occupies the same RichEdit as the local note.
+    if let Some(original) = &v.reader.original {
+        n.text = preserve_breaks(&n.text, original.clone());
+        return n;
+    }
     if let Some(s) = &v.panels.session {
         write_cell(&mut n, s, value)
     } else {

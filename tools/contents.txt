@@ -88,3 +88,7 @@ tools/editorlab.ps1
 tools/previewlab.ps1
 tools/text-lab/editor.rs
 tools/text-lab/editor_report.py
+README.en.md
+docs/screenshots/appearance.png
+docs/screenshots/coast.png
+docs/screenshots/tabs.png

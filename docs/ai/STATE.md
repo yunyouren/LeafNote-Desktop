@@ -1,6 +1,6 @@
 # 轻笺当前进度
 
-公开版以 0.9.40 源码为基础，包含入口重构、隔离测试修正和重新绘制的内置插画。历史测试数据只适用于当时的版本。当前分支为 main。
+当前版本为 [v0.9.41](https://github.com/yunyouren/LeafNote-Desktop/releases/tag/v0.9.41)，目标为 Windows x64。发布包包含便携版、可选创作工具、源码及 SHA-256 校验清单。验证范围见 [变更记录](../../CHANGELOG.md)。
 
 [工程指南](../../ENGINEERING.md) 说明环境与回归方法。[变更记录](../../CHANGELOG.md) 保存验证结果，[交接页](../../HANDOFF.md) 保留数据边界和历史实测条件。按 [待办](TODO.md) 接续。
 

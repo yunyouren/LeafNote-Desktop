@@ -632,7 +632,7 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                 leave(h);
                 tool_hover(h, None);
             }
-            WM_ACTIVATE if w & 65535 == 0 => {
+            WM_ACTIVATE if w & 65535 == 0 && !files::editing(h) => {
                 edit(h, false);
             }
             WM_LBUTTONUP if with(h, |v| v.editing) => {
