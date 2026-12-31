@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "康奈尔",
+  "root": {
+    "type": "split",
+    "axis": "y",
+    "ratio": 70,
+    "first": {
+      "type": "split",
+      "axis": "x",
+      "ratio": 30,
+      "first": {
+        "type": "cell",
+        "title": "关键词",
+        "kind": "text"
+      },
+      "second": {
+        "type": "cell",
+        "title": "笔记",
+        "kind": "markdown"
+      }
+    },
+    "second": {
+      "type": "cell",
+      "title": "总结",
+      "kind": "markdown"
+    }
+  }
+}

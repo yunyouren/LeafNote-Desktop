@@ -1,0 +1,61 @@
+{
+  "name": "手记",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "type": "ruled",
+    "color": "#FFF8EB"
+  },
+  "window": {
+    "shape": "rounded",
+    "shadow": "soft",
+    "padding": 19
+  },
+  "layout": {
+    "fastener": "tape"
+  },
+  "title": {
+    "size": 20,
+    "height": 54,
+    "decoration": "none",
+    "accent": "#8D4022"
+  },
+  "typography": {
+    "font": "KaiTi",
+    "size": 18,
+    "color": "#392D25"
+  },
+  "markdown": {
+    "headingColor": [
+      "#8D4022",
+      "#8D4022",
+      "#8D4022",
+      "#794D35",
+      "#794D35",
+      "#794D35"
+    ],
+    "strong": "#8D4022",
+    "quote": "#794D35",
+    "codeBackground": "#E8BA8B",
+    "quoteLine": "#8D4022",
+    "code": "#66381F",
+    "highlight": "#F9B44B",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#695343"
+  },
+  "todo": {
+    "color": "#8D4022",
+    "doneColor": "#806248",
+    "progressColor": "#8D4022"
+  }
+}

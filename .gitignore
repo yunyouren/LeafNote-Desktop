@@ -1,0 +1,13 @@
+/dist/
+/target/
+/leafnote-theme-creator/scripts/preview.exe
+/leafnote-theme-creator/scripts/assets/
+__pycache__/
+*.pyc
+
+/outputs/
+/work/
+/.env
+/.env.*
+*.pfx
+*.key

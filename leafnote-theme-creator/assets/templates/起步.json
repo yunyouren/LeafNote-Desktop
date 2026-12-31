@@ -1,0 +1,28 @@
+{
+  "name": "薄荷纸",
+  "base": "素笺",
+  "background": {
+    "color": "#EDF8F1"
+  },
+  "title": {
+    "accent": "#327553"
+  },
+  "typography": {
+    "color": "#1D382C"
+  },
+  "markdown": {
+    "headingColor": [
+      "#245C48",
+      "#245C48",
+      "#245C48",
+      "#245C48",
+      "#245C48",
+      "#245C48"
+    ],
+    "strong": "#22523F",
+    "quote": "#326956",
+    "quoteLine": "#428063",
+    "code": "#194534",
+    "codeBackground": "#A4D6BC"
+  }
+}

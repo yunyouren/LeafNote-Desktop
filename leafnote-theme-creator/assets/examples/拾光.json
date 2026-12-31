@@ -1,0 +1,59 @@
+{
+  "name": "拾光",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#FFF9EE"
+  },
+  "window": {
+    "radius": 16,
+    "shadow": "soft",
+    "padding": 18
+  },
+  "layout": {
+    "type": "photo",
+    "height": 96
+  },
+  "title": {
+    "accent": "#91461F",
+    "height": 42,
+    "size": 17,
+    "decoration": "none"
+  },
+  "typography": {
+    "color": "#453026"
+  },
+  "markdown": {
+    "headingColor": [
+      "#91461F",
+      "#91461F",
+      "#91461F",
+      "#724B34",
+      "#724B34",
+      "#724B34"
+    ],
+    "strong": "#91461F",
+    "quote": "#724B34",
+    "codeBackground": "#E7B58A",
+    "quoteLine": "#91461F",
+    "code": "#743B21",
+    "highlight": "#FDB73F",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#6A5143"
+  },
+  "todo": {
+    "color": "#91461F",
+    "doneColor": "#79614D",
+    "progressColor": "#91461F"
+  }
+}

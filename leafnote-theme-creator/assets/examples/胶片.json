@@ -1,0 +1,60 @@
+{
+  "name": "胶片",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#FFFCF6"
+  },
+  "window": {
+    "radius": 7,
+    "shadow": "soft",
+    "padding": 18
+  },
+  "layout": {
+    "type": "frame",
+    "height": 108
+  },
+  "title": {
+    "decoration": "none",
+    "accent": "#95472E",
+    "height": 40,
+    "size": 18
+  },
+  "typography": {
+    "font": "KaiTi",
+    "color": "#433735"
+  },
+  "markdown": {
+    "headingColor": [
+      "#95472E",
+      "#95472E",
+      "#95472E",
+      "#774C42",
+      "#774C42",
+      "#774C42"
+    ],
+    "strong": "#95472E",
+    "quote": "#774C42",
+    "codeBackground": "#EBB59F",
+    "quoteLine": "#95472E",
+    "code": "#783D2D",
+    "highlight": "#FABE65",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#705A50"
+  },
+  "todo": {
+    "color": "#95472E",
+    "doneColor": "#7D625A",
+    "progressColor": "#95472E"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "name": "极客",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#101416"
+  },
+  "window": {
+    "radius": 8,
+    "padding": 20
+  },
+  "layout": {
+    "type": "stripe"
+  },
+  "title": {
+    "font": "Consolas",
+    "color": "#D4F2DF",
+    "background": "#182822",
+    "accent": "#67DD9D",
+    "divider": false,
+    "height": 42,
+    "size": 17,
+    "decoration": "none"
+  },
+  "typography": {
+    "font": "Consolas",
+    "color": "#B5EBC7",
+    "gap": 12
+  },
+  "markdown": {
+    "headingColor": [
+      "#67DD9D",
+      "#67DD9D",
+      "#67DD9D",
+      "#9AC9AD",
+      "#9AC9AD",
+      "#9AC9AD"
+    ],
+    "strong": "#67DD9D",
+    "quote": "#9AC9AD",
+    "codeBackground": "#367958",
+    "quoteLine": "#67DD9D",
+    "code": "#B9FAD6",
+    "highlight": "#835B32",
+    "codeRadius": 5
+  },
+  "toolbar": {
+    "color": "#A4D5B7"
+  },
+  "todo": {
+    "color": "#67DD9D",
+    "doneColor": "#87AE99",
+    "progressColor": "#67DD9D",
+    "shape": "square"
+  }
+}

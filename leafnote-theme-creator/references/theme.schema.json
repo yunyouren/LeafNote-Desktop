@@ -1,0 +1,632 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeafNote Creator 1",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\x00-\\x1f]*\\S[^\\x00-\\x1f]*$"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\x00-\\x1f]*\\S[^\\x00-\\x1f]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\x00-\\x1f]*\\S[^\\x00-\\x1f]*$"
+    },
+    "$schema": {
+      "type": "string"
+    },
+    "base": {
+      "type": "string",
+      "enum": [
+        "浮光",
+        "素笺",
+        "夜海",
+        "无界",
+        "手记",
+        "便利贴",
+        "拾光",
+        "胶片",
+        "森语",
+        "云朵",
+        "专注",
+        "极客"
+      ]
+    },
+    "components": {
+      "type": "object",
+      "description": "按设置中心的组件组名借用内置主题，优先于 base，低于显式字段。",
+      "propertyNames": {"enum": ["background", "title", "typography", "frame", "shadow", "decoration", "headings", "inline", "todo", "toolbar"]},
+      "additionalProperties": {"$ref": "#/properties/base"}
+    },
+    "background": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "solid",
+            "transparent",
+            "glass",
+            "gradient",
+            "image",
+            "ruled",
+            "grid",
+            "kraft"
+          ],
+          "x-field": "kind",
+          "default": "solid"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "x-field": "bg",
+          "default": "#FFF3C4"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "x-field": "end",
+          "default": "#C5E5FA"
+        },
+        "opacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-field": "opacity",
+          "default": 100
+        },
+        "angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359,
+          "x-field": "angle",
+          "default": 45
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?:[^:\\\\\\x00-\\x1f]+[.](?:[pP][nN][gG]|[jJ][pP][eE]?[gG]|[bB][mM][pP]))?$",
+          "x-field": "image",
+          "default": ""
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "cover",
+            "contain",
+            "stretch",
+            "tile"
+          ],
+          "x-field": "fit",
+          "default": "cover"
+        },
+        "veil": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-field": "veil",
+          "default": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40,
+          "x-field": "radius",
+          "default": 12
+        },
+        "edge": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "x-field": "edge",
+          "default": 0
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "x-field": "line",
+          "default": "#FFFFFF"
+        },
+        "padding": {
+          "type": "integer",
+          "minimum": 6,
+          "maximum": 32,
+          "x-field": "pad",
+          "default": 16
+        },
+        "shadow": {
+          "type": "string",
+          "enum": [
+            "off",
+            "soft",
+            "strong"
+          ],
+          "x-field": "depth",
+          "default": "off"
+        },
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rounded",
+            "torn",
+            "folded",
+            "cloud"
+          ],
+          "x-field": "shape",
+          "default": "rounded"
+        }
+      },
+      "additionalProperties": false
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "classic",
+            "stripe",
+            "photo",
+            "frame",
+            "date"
+          ],
+          "x-field": "layout",
+          "default": "classic"
+        },
+        "cover": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?:[^:\\\\\\x00-\\x1f]+[.](?:[pP][nN][gG]|[jJ][pP][eE]?[gG]|[bB][mM][pP]))?$",
+          "x-field": "cover",
+          "default": ""
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 36,
+          "maximum": 360,
+          "x-field": "cover_height",
+          "default": 98
+        },
+        "fastener": {
+          "type": "string",
+          "enum": [
+            "none",
+            "tape",
+            "pin"
+          ],
+          "x-field": "fastener",
+          "default": "none"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sticker": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "none",
+            "fern",
+            "kitten",
+            "image"
+          ],
+          "x-field": "sticker",
+          "default": "none"
+        },
+        "src": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?:[^:\\\\\\x00-\\x1f]+[.](?:[pP][nN][gG]|[jJ][pP][eE]?[gG]|[bB][mM][pP]))?$",
+          "x-field": "sticker_file",
+          "default": ""
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 320,
+          "x-field": "sticker_size",
+          "default": 94
+        },
+        "rotation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 359,
+          "x-field": "sticker_angle",
+          "default": 0
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-field": "sticker_x",
+          "default": 96
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-field": "sticker_y",
+          "default": 94
+        },
+        "opacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-field": "sticker_alpha",
+          "default": 88
+        }
+      },
+      "additionalProperties": false
+    },
+    "title": {
+      "type": "object",
+      "properties": {
+        "font": {
+          "type": "string",
+          "maxLength": 31,
+          "pattern": "^[^\\x00-\\x1f]*$",
+          "x-field": "title_face",
+          "default": ""
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 11,
+          "maximum": 24,
+          "x-field": "title_size",
+          "default": 16
+        },
+        "bold": {
+          "type": "boolean",
+          "x-field": "title_bold",
+          "default": true
+        },
+        "italic": {
+          "type": "boolean",
+          "x-field": "title_italic",
+          "default": false
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "title_ink",
+          "default": "auto"
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "bar_bg",
+          "default": "auto"
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 56,
+          "x-field": "bar",
+          "default": 36
+        },
+        "decoration": {
+          "type": "string",
+          "enum": [
+            "dot",
+            "line",
+            "none"
+          ],
+          "x-field": "decoration",
+          "default": "dot"
+        },
+        "align": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ],
+          "x-field": "align",
+          "default": "left"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "accent",
+          "default": "auto"
+        },
+        "divider": {
+          "type": "boolean",
+          "x-field": "divider",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "typography": {
+      "type": "object",
+      "properties": {
+        "font": {
+          "type": "string",
+          "maxLength": 31,
+          "pattern": "^[^\\x00-\\x1f]*$",
+          "x-field": "face",
+          "default": "Microsoft YaHei UI"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 36,
+          "x-field": "size",
+          "default": 16
+        },
+        "bold": {
+          "type": "boolean",
+          "x-field": "bold",
+          "default": false
+        },
+        "italic": {
+          "type": "boolean",
+          "x-field": "italic",
+          "default": false
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "x-field": "ink",
+          "default": "#272D34"
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 28,
+          "x-field": "gap",
+          "default": 10
+        },
+        "paragraph": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 28,
+          "x-field": "paragraph",
+          "default": 0
+        },
+        "shadow": {
+          "type": "boolean",
+          "x-field": "shadow",
+          "default": false
+        },
+        "density": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "standard",
+            "relaxed"
+          ],
+          "default": "standard",
+          "x-field": "density"
+        }
+      },
+      "additionalProperties": false
+    },
+    "markdown": {
+      "type": "object",
+      "properties": {
+        "headingSize": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 48
+          },
+          "x-field": "heading_size",
+          "default": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "headingColor": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "pattern": "^(#[0-9a-fA-F]{6}|auto)$"
+          },
+          "x-field": "heading_color",
+          "default": [
+            "auto",
+            "auto",
+            "auto",
+            "auto",
+            "auto",
+            "auto"
+          ]
+        },
+        "headingBold": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "boolean"
+          },
+          "x-field": "heading_bold",
+          "default": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        },
+        "strong": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "strong",
+          "default": "auto"
+        },
+        "em": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "em",
+          "default": "auto"
+        },
+        "highlight": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "highlight",
+          "default": "#FFDB72"
+        },
+        "quote": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "quote",
+          "default": "auto"
+        },
+        "quoteBackground": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "quote_bg",
+          "default": "auto"
+        },
+        "quoteLine": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "quote_line",
+          "default": "auto"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "code",
+          "default": "auto"
+        },
+        "codeBackground": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "code_bg",
+          "default": "auto"
+        },
+        "codeFont": {
+          "type": "string",
+          "maxLength": 31,
+          "pattern": "^[^\\x00-\\x1f]*$",
+          "x-field": "code_face",
+          "default": "Consolas"
+        },
+        "codeRadius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 14,
+          "x-field": "code_radius",
+          "default": 4
+        }
+      },
+      "additionalProperties": false
+    },
+    "todo": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "type": "string",
+          "enum": [
+            "rounded",
+            "circle",
+            "square"
+          ],
+          "x-field": "check_shape",
+          "default": "rounded"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "check_color",
+          "default": "auto"
+        },
+        "doneColor": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "done_ink",
+          "default": "auto"
+        },
+        "strike": {
+          "type": "boolean",
+          "x-field": "done_strike",
+          "default": true
+        },
+        "progress": {
+          "type": "string",
+          "enum": [
+            "hidden",
+            "bar",
+            "text"
+          ],
+          "x-field": "progress",
+          "default": "bar"
+        },
+        "progressColor": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "progress_color",
+          "default": "auto"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8,
+          "x-field": "progress_width",
+          "default": 3
+        }
+      },
+      "additionalProperties": false
+    },
+    "toolbar": {
+      "type": "object",
+      "properties": {
+        "visibility": {
+          "type": "string",
+          "enum": [
+            "always",
+            "hover",
+            "hidden"
+          ],
+          "x-field": "tools",
+          "default": "hover"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}|auto)$",
+          "x-field": "tool_ink",
+          "default": "auto"
+        },
+        "reverse": {
+          "type": "boolean",
+          "x-field": "reverse",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,59 @@
+{
+  "name": "素笺",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#FFFDF9"
+  },
+  "window": {
+    "padding": 22,
+    "shadow": "soft",
+    "radius": 10
+  },
+  "layout": {
+    "type": "stripe"
+  },
+  "title": {
+    "decoration": "none",
+    "accent": "#B3371D",
+    "height": 42,
+    "size": 17
+  },
+  "typography": {
+    "color": "#302B29",
+    "gap": 11
+  },
+  "markdown": {
+    "headingColor": [
+      "#B3371D",
+      "#B3371D",
+      "#B3371D",
+      "#794137",
+      "#794137",
+      "#794137"
+    ],
+    "strong": "#B3371D",
+    "quote": "#794137",
+    "codeBackground": "#E7BCA9",
+    "quoteLine": "#B3371D",
+    "code": "#733927",
+    "highlight": "#FFC04D",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#63534D"
+  },
+  "todo": {
+    "color": "#B3371D",
+    "doneColor": "#77635D",
+    "progressColor": "#B3371D"
+  }
+}

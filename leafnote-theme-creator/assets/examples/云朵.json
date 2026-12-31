@@ -1,0 +1,66 @@
+{
+  "name": "云朵",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "type": "gradient",
+    "color": "#DFEEFF",
+    "end": "#E6DDFF",
+    "angle": 90
+  },
+  "window": {
+    "radius": 34,
+    "padding": 25,
+    "shape": "cloud"
+  },
+  "sticker": {
+    "type": "kitten",
+    "size": 96,
+    "x": 92,
+    "y": 93
+  },
+  "title": {
+    "height": 54,
+    "decoration": "none",
+    "align": "center",
+    "accent": "#345392",
+    "size": 18
+  },
+  "typography": {
+    "color": "#24365E"
+  },
+  "markdown": {
+    "headingColor": [
+      "#345392",
+      "#345392",
+      "#345392",
+      "#415781",
+      "#415781",
+      "#415781"
+    ],
+    "strong": "#345392",
+    "quote": "#415781",
+    "codeBackground": "#9EB6EB",
+    "quoteLine": "#345392",
+    "code": "#263F77",
+    "highlight": "#F0ADD8",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#425782"
+  },
+  "todo": {
+    "color": "#345392",
+    "doneColor": "#536189",
+    "progressColor": "#345392",
+    "progress": "text"
+  }
+}

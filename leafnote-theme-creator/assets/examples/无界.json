@@ -1,0 +1,45 @@
+{
+  "name": "无界",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "type": "transparent",
+    "color": "#142434",
+    "opacity": 0
+  },
+  "title": {
+    "size": 23,
+    "decoration": "none",
+    "accent": "#FFDF94",
+    "height": 44
+  },
+  "typography": {
+    "color": "#FFFFFF",
+    "shadow": true
+  },
+  "markdown": {
+    "headingColor": [
+      "#FFDF94",
+      "#FFDF94",
+      "#FFDF94",
+      "#FFF0D4",
+      "#FFF0D4",
+      "#FFF0D4"
+    ],
+    "strong": "#FFDF94",
+    "quote": "#FFF0D4",
+    "codeBackground": "#5B4E38",
+    "quoteLine": "#FFDF94",
+    "code": "#FFF1CF",
+    "highlight": "#875D35",
+    "codeRadius": 5
+  },
+  "toolbar": {
+    "color": "#FFF2D6"
+  },
+  "todo": {
+    "color": "#FFDF94",
+    "doneColor": "#DDE8F4",
+    "progressColor": "#FFDF94"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "浮光",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "type": "glass",
+    "color": "#E8F4FF",
+    "opacity": 82
+  },
+  "window": {
+    "radius": 16,
+    "edge": 1,
+    "shadow": "soft",
+    "padding": 19
+  },
+  "title": {
+    "accent": "#2B5989",
+    "divider": true,
+    "height": 46,
+    "size": 18
+  },
+  "typography": {
+    "color": "#142940"
+  },
+  "markdown": {
+    "headingColor": [
+      "#2B5989",
+      "#2B5989",
+      "#2B5989",
+      "#355575",
+      "#355575",
+      "#355575"
+    ],
+    "strong": "#2B5989",
+    "quote": "#355575",
+    "codeBackground": "#98C4EE",
+    "quoteLine": "#2B5989",
+    "code": "#17395E",
+    "highlight": "#FFCB65",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#344F70"
+  },
+  "todo": {
+    "color": "#2B5989",
+    "doneColor": "#39536F",
+    "progressColor": "#2B5989"
+  }
+}

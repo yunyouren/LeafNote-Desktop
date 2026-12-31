@@ -1,0 +1,4 @@
+interface:
+  display_name: "轻笺主题与版式创作"
+  short_description: "按组混搭、拆解和分享轻笺主题组件，检查字段来源与可读性，生成原生预览"
+  default_prompt: "请用 $leafnote-theme-creator 制作康奈尔笔记版式和浅色手账主题，预览并分别导出。"

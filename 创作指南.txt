@@ -1,0 +1,41 @@
+轻笺主题与版式创作工具包 1.3
+
+只分享一个组件
+轻笺 0.9.35 起，Ctrl+E → 组件混搭可以导出或导入 .leafpart。它只包含一组设置及该组实际启用的图片。分享图片前检查隐私和授权。作者与 AI 可在 leafnote-theme-creator 目录使用以下命令，先看 references/COMPONENTS.md。
+   python -X utf8 scripts/leaf.py describe
+   python -X utf8 scripts/leaf.py inspect assets/templates/松墨札记.json
+   python -X utf8 scripts/leaf.py component assets/templates/松墨札记.json --group title -o 松墨标题.leafpart
+   python -X utf8 scripts/leaf.py unpack 松墨标题.leafpart -o 松墨标题源
+   python -X utf8 scripts/leaf.py make assets/templates/起步.json --part 松墨标题.leafpart
+
+只想用主题
+轻笺 0.9.37 内置 12 套样式，按 Ctrl+E 打开「样式库」即可使用。需要导入单独的样式包时，按 Ctrl+E，进入「主题库」→「导入主题」。选择 .leafstyle 文件，命名后选择该主题，再点「应用到此便签」。无须 Python。也可在工作室直接混搭并导出。
+
+制作分区版式（轻笺 0.8.0 及以上）
+打开 leafnote-theme-creator 目录。参考 references/LAYOUT.md 和 assets/layouts 下的五个示例，将 .leaflayout 作为 UTF-8 JSON 编辑。校验后直接在 Ctrl+L → 导入版式中打开。主题打包与版式导入是独立的。以下命令在 leafnote-theme-creator 目录运行，依赖与制作主题相同。
+   python scripts/leaf.py validate assets/layouts/康奈尔.leaflayout
+   python scripts/leaf.py preview assets/examples/夜海.json --layout assets/layouts/康奈尔.leaflayout -o 预览.png
+
+同时制作主题和版式
+把主题 JSON 和 .leaflayout 复制到可写的工作目录。下列命令使用 references/LAYOUT.md 的薄荷纸与文献阅读示例，执行时替换成实际路径。
+   python scripts/leaf.py validate "工作目录/薄荷纸.json" --layout "工作目录/文献阅读.leaflayout"
+   python scripts/leaf.py make "工作目录/薄荷纸.json" --layout "工作目录/文献阅读.leaflayout"
+Windows x64 下，make 在主题源文件旁新建 .build 文件夹，将主题包、独立版式和预览写在一起。查看 layout.png 检查组合效果，再从 Ctrl+E 和 Ctrl+L 分别导入主题和版式。
+
+自己做主题
+1. 完整解压到可写目录。Windows x64 下使用 Python 3.10 或更高版本。先在工具包目录检查已有依赖。
+   python -c "import PIL,jsonschema"
+   如缺少依赖，建议使用独立环境，在已激活的环境中运行以下命令。
+   python -m pip install -r scripts/requirements.txt
+2. 复制 assets/templates/起步.json 并改名。用文本编辑器修改 name、base、颜色或字号。12 套范例在 assets/examples，可拆解的配色与装饰片段在 assets/parts。照片与贴纸示例见 assets/旅行信纸.json，复制时保留 images 相对路径。
+3. 把改好的文件拖到「生成主题.cmd」。也可在已激活的环境下运行下方命令。
+   python scripts/leaf.py make assets/旅行信纸.json
+4. 打开源文件旁的 .build 文件夹，查看 Markdown、待办、标题层级三种预览文件。检查完成后将 .leafstyle 导入工作室。再次制作时改名或用分步命令指定新的输出。不自动覆盖旧结果。
+5. 跨设备分享时发送 .leafstyle。需要对方继续编辑时另附创作 JSON、片段和图片。图片会保留原文件内容，发送前检查隐私信息和使用授权。
+
+交给 AI
+把整个 leafnote-theme-creator 文件夹作为技能使用，或把 SKILL.md、references 与 assets 下的示例交给能读文件的 AI。可直接说「请用 $leafnote-theme-creator，以手记为底设计一套青瓷配色，保留纸胶带，做三种预览并打包」。支持运行工具的 AI 可以自行验证。只能输出文本的 AI 可先生成创作 JSON，再在本机拖放打包。
+详细参数见 references/ELEMENTS.md、references/theme.schema.json 和 references/layout.schema.json。例如「以素笺为底做浅绿阅读主题，配一个双栏文献版式。左边是关键词，右边用 Markdown，只放通用分区标题。请交付创作源文件、分别可导入的文件和组合预览。」Windows 以外可执行 validate 和 pack。真实预览需要 Windows x64、scripts/preview.exe 和 scripts/assets。只运行可信来源的程序。
+
+从源码构建
+普通桌面程序使用 build.ps1，读取随源码提供的 gallery.json。变更内置示例后先运行 build-creator.ps1 重建独立预览器与样式目录，再运行 build.ps1。编译器需要 Rust、Windows .NET Framework 4.x 开发环境。预览器与普通桌面程序使用独立构建目录。

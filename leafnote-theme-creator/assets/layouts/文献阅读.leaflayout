@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "文献阅读",
+  "root": {
+    "type": "split",
+    "axis": "y",
+    "ratio": 62,
+    "first": {
+      "type": "split",
+      "axis": "x",
+      "ratio": 32,
+      "first": {
+        "type": "cell",
+        "title": "核心概念",
+        "kind": "text",
+        "look": {
+          "fill": "#B3C49C",
+          "font": {
+            "name": "KaiTi",
+            "bold": false,
+            "italic": false,
+            "size": 18
+          }
+        }
+      },
+      "second": {
+        "type": "cell",
+        "title": "方法与发现",
+        "kind": "markdown"
+      }
+    },
+    "second": {
+      "type": "split",
+      "axis": "x",
+      "ratio": 50,
+      "first": {
+        "type": "cell",
+        "title": "局限",
+        "kind": "text"
+      },
+      "second": {
+        "type": "cell",
+        "title": "下一步",
+        "kind": "todo"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "旅行信纸",
+  "author": "LeafNote",
+  "version": "1.0.0",
+  "base": "拾光",
+  "layout": {"type": "photo", "cover": "images/海岸.jpg", "height": 76, "fastener": "tape"},
+  "title": {"height": 48, "accent": "#834225"},
+  "sticker": {"type": "image", "src": "images/蕨叶.png", "size": 72, "x": 99, "y": 99, "rotation": 15, "opacity": 68}
+}

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeafNote Layout 1",
+  "type": "object",
+  "required": [
+    "name",
+    "version",
+    "root"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*\\S[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+    },
+    "root": {
+      "$ref": "#/$defs/node"
+    }
+  },
+  "$defs": {
+    "node": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cell"
+            },
+            "kind": {
+              "enum": [
+                "text",
+                "markdown",
+                "todo",
+                "board",
+                "day"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*\\S[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+            },
+            "look": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "font": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "size",
+                    "bold",
+                    "italic"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 31,
+                      "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*\\S[^\\u0000-\\u001F\\u007F-\\u009F]*$"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 12,
+                      "maximum": 36
+                    },
+                    "bold": {
+                      "type": "boolean"
+                    },
+                    "italic": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "ink": {
+                  "type": "string",
+                  "maxLength": 7,
+                  "pattern": "^#[a-fA-F0-9]{6}$"
+                },
+                "fill": {
+                  "type": "string",
+                  "maxLength": 7,
+                  "pattern": "^#[a-fA-F0-9]{6}$"
+                }
+              }
+            }
+          },
+          "required": [
+            "type",
+            "kind",
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "split"
+            },
+            "axis": {
+              "enum": [
+                "x",
+                "y"
+              ]
+            },
+            "ratio": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 90
+            },
+            "first": {
+              "$ref": "#/$defs/node"
+            },
+            "second": {
+              "$ref": "#/$defs/node"
+            }
+          },
+          "required": [
+            "type",
+            "axis",
+            "ratio",
+            "first",
+            "second"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

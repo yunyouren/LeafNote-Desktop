@@ -1,0 +1,63 @@
+{
+  "name": "夜海",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#202A43",
+    "type": "gradient",
+    "end": "#151E32",
+    "angle": 108
+  },
+  "window": {
+    "radius": 14,
+    "padding": 20,
+    "shadow": "soft"
+  },
+  "title": {
+    "size": 18,
+    "height": 46,
+    "accent": "#CEB9FF",
+    "divider": true,
+    "decoration": "line"
+  },
+  "typography": {
+    "color": "#F2F4FF",
+    "gap": 12,
+    "paragraph": 2
+  },
+  "markdown": {
+    "headingSize": [
+      23,
+      21,
+      19,
+      17,
+      16,
+      15
+    ],
+    "headingColor": [
+      "#CEB9FF",
+      "#CEB9FF",
+      "#CEB9FF",
+      "#C4CFE7",
+      "#C4CFE7",
+      "#C4CFE7"
+    ],
+    "quote": "#C4CFE7",
+    "quoteLine": "#CEB9FF",
+    "code": "#EFEAFF",
+    "codeBackground": "#6D58AA",
+    "strong": "#CEB9FF",
+    "highlight": "#98689A",
+    "codeRadius": 5
+  },
+  "todo": {
+    "color": "#CEB9FF",
+    "doneColor": "#A7B5CF",
+    "progressColor": "#CEB9FF",
+    "shape": "circle"
+  },
+  "toolbar": {
+    "visibility": "always",
+    "color": "#BCC9E1"
+  }
+}

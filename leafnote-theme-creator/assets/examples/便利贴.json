@@ -1,0 +1,62 @@
+{
+  "name": "便利贴",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "type": "kraft",
+    "color": "#FFEDAD"
+  },
+  "window": {
+    "radius": 4,
+    "shape": "folded",
+    "padding": 19
+  },
+  "layout": {
+    "fastener": "pin"
+  },
+  "title": {
+    "height": 54,
+    "decoration": "none",
+    "accent": "#98391D",
+    "divider": true,
+    "size": 20
+  },
+  "typography": {
+    "font": "KaiTi",
+    "size": 18,
+    "color": "#452D1C"
+  },
+  "markdown": {
+    "headingColor": [
+      "#98391D",
+      "#98391D",
+      "#98391D",
+      "#763D26",
+      "#763D26",
+      "#763D26"
+    ],
+    "strong": "#98391D",
+    "quote": "#763D26",
+    "codeBackground": "#DB9561",
+    "quoteLine": "#98391D",
+    "code": "#63361B",
+    "highlight": "#F59826",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "toolbar": {
+    "color": "#70442C"
+  },
+  "todo": {
+    "color": "#98391D",
+    "doneColor": "#775536",
+    "progressColor": "#98391D"
+  }
+}

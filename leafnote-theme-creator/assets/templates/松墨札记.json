@@ -1,0 +1,29 @@
+{
+  "name": "松墨札记",
+  "base": "素笺",
+  "components": {
+    "title": "森语",
+    "decoration": "手记",
+    "frame": "拾光",
+    "shadow": "素笺",
+    "headings": "森语",
+    "todo": "森语"
+  },
+  "background": {
+    "type": "solid",
+    "color": "#F2F7EF",
+    "opacity": 100
+  },
+  "typography": {
+    "color": "#203A32",
+    "size": 16
+  },
+  "title": {
+    "accent": "#35634C",
+    "color": "#244C38"
+  },
+  "markdown": {
+    "strong": "#256548",
+    "quote": "#375E4B"
+  }
+}

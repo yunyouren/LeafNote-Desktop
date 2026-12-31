@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "看板",
+  "root": {
+    "type": "split",
+    "axis": "x",
+    "ratio": 33,
+    "first": {
+      "type": "cell",
+      "title": "待处理",
+      "kind": "board"
+    },
+    "second": {
+      "type": "split",
+      "axis": "x",
+      "ratio": 50,
+      "first": {
+        "type": "cell",
+        "title": "进行中",
+        "kind": "board"
+      },
+      "second": {
+        "type": "cell",
+        "title": "已完成",
+        "kind": "board"
+      }
+    }
+  }
+}

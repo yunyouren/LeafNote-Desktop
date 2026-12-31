@@ -1,0 +1,62 @@
+{
+  "name": "专注",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#232830"
+  },
+  "layout": {
+    "type": "date"
+  },
+  "title": {
+    "accent": "#98E9C4",
+    "divider": false,
+    "decoration": "none",
+    "height": 40,
+    "size": 17
+  },
+  "typography": {
+    "color": "#EEF6F5",
+    "gap": 14
+  },
+  "markdown": {
+    "headingColor": [
+      "#98E9C4",
+      "#98E9C4",
+      "#98E9C4",
+      "#B3D9CB",
+      "#B3D9CB",
+      "#B3D9CB"
+    ],
+    "strong": "#98E9C4",
+    "quote": "#B3D9CB",
+    "codeBackground": "#347C68",
+    "quoteLine": "#98E9C4",
+    "code": "#C0FFE2",
+    "highlight": "#90663E",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "todo": {
+    "color": "#98E9C4",
+    "progressColor": "#98E9C4",
+    "width": 4,
+    "doneColor": "#A0B6B4",
+    "shape": "circle"
+  },
+  "window": {
+    "shadow": "soft",
+    "padding": 19,
+    "radius": 16
+  },
+  "toolbar": {
+    "color": "#B5C9CA"
+  }
+}

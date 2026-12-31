@@ -1,0 +1,24 @@
+{
+  "name": "墨绿配色",
+  "background": {
+    "type": "solid",
+    "color": "#E8F4EB"
+  },
+  "typography": {
+    "color": "#213C30"
+  },
+  "title": {
+    "accent": "#295D42"
+  },
+  "markdown": {
+    "strong": "#28543C",
+    "headingColor": [
+      "#28543C",
+      "#28543C",
+      "#28543C",
+      "#28543C",
+      "#28543C",
+      "#28543C"
+    ]
+  }
+}

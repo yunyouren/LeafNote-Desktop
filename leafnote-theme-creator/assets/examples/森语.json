@@ -1,0 +1,62 @@
+{
+  "name": "森语",
+  "author": "LeafNote",
+  "version": "1.1.0",
+  "background": {
+    "color": "#FBF8EB"
+  },
+  "sticker": {
+    "type": "fern",
+    "size": 116,
+    "opacity": 63,
+    "y": 79
+  },
+  "title": {
+    "size": 20,
+    "height": 48,
+    "accent": "#496433",
+    "decoration": "none"
+  },
+  "typography": {
+    "font": "KaiTi",
+    "size": 18,
+    "color": "#2F402C"
+  },
+  "markdown": {
+    "headingColor": [
+      "#496433",
+      "#496433",
+      "#496433",
+      "#435B35",
+      "#435B35",
+      "#435B35"
+    ],
+    "strong": "#496433",
+    "quote": "#435B35",
+    "codeBackground": "#B9CE98",
+    "quoteLine": "#496433",
+    "code": "#334D28",
+    "highlight": "#E7B940",
+    "codeRadius": 5,
+    "headingSize": [
+      22,
+      20,
+      19,
+      17,
+      16,
+      15
+    ]
+  },
+  "window": {
+    "shadow": "soft",
+    "padding": 19
+  },
+  "toolbar": {
+    "color": "#536149"
+  },
+  "todo": {
+    "color": "#496433",
+    "doneColor": "#627054",
+    "progressColor": "#496433"
+  }
+}

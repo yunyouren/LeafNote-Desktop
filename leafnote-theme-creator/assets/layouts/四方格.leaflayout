@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "四方格",
+  "root": {
+    "type": "split",
+    "axis": "x",
+    "ratio": 50,
+    "first": {
+      "type": "split",
+      "axis": "y",
+      "ratio": 50,
+      "first": {
+        "type": "cell",
+        "title": "重要且紧急",
+        "kind": "todo"
+      },
+      "second": {
+        "type": "cell",
+        "title": "紧急不重要",
+        "kind": "todo"
+      }
+    },
+    "second": {
+      "type": "split",
+      "axis": "y",
+      "ratio": 50,
+      "first": {
+        "type": "cell",
+        "title": "重要不紧急",
+        "kind": "todo"
+      },
+      "second": {
+        "type": "cell",
+        "title": "其他事项",
+        "kind": "todo"
+      }
+    }
+  }
+}

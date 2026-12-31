@@ -1,0 +1,17 @@
+{
+  "name": "纸胶带与蕨叶",
+  "layout": {
+    "fastener": "tape"
+  },
+  "title": {
+    "height": 52
+  },
+  "sticker": {
+    "type": "fern",
+    "rotation": 18,
+    "size": 116,
+    "x": 94,
+    "y": 95,
+    "opacity": 78
+  }
+}
