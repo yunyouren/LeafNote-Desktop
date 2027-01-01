@@ -1650,23 +1650,40 @@ fn field_color(bg: u32) -> u32 {
         0xf5f6fa
     }
 }
-fn menu_palette(source: Option<(u32, u32, u32)>) -> (u32, u32, u32) {
-    let Some((base, _, accent)) = source else {
-        return (0xffffff, 0x212331, 0x5e44bd);
+// Keep accents readable on both the menu and its strongest hover tint.
+// This runs once when opening a menu, never in the resident paint loop.
+fn luminance(color: u32) -> f32 {
+    let channel = |shift: u32| {
+        let v = ((color >> shift) & 255) as f32 / 255.;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
     };
-    if dark(base) {
-        (
-            theme::mix(0x20212a, base, 42),
-            0xf0f1fa,
-            theme::mix(0xffffff, accent, 196),
-        )
+    channel(16) * 0.2126 + channel(8) * 0.7152 + channel(0) * 0.0722
+}
+
+fn legible(bg: u32, text: u32) -> bool {
+    let paper = luminance(bg) + 0.05;
+    let ink = luminance(text) + 0.05;
+    paper.max(ink) >= 4.5 * paper.min(ink)
+}
+
+fn menu_palette(source: Option<(u32, u32, u32)>) -> (u32, u32, u32) {
+    let (base, _, accent) = source.unwrap_or((0xfefeff, 0x1c2030, 0x5532bf));
+    let (bg, fg) = if dark(base) {
+        (theme::mix(0x1b202d, base, 42), 0xf1f4fb)
     } else {
-        (
-            theme::mix(0xffffff, base, 26),
-            0x212331,
-            theme::mix(0x19182b, accent, 210),
-        )
+        (theme::mix(0xfefeff, base, 26), 0x1c2030)
+    };
+    for t in [0, 32, 64, 96, 128, 160, 192, 224] {
+        let link = theme::mix(accent, fg, t);
+        if legible(bg, link) && legible(theme::mix(bg, link, 46), link) {
+            return (bg, fg, link);
+        }
     }
+    (bg, fg, fg)
 }
 
 unsafe fn paint_popup(p: &Pop) {
@@ -2617,6 +2634,19 @@ mod tests {
         assert_eq!(swatch_label(0, 4), "夜海");
         assert_eq!(swatch_label(171, 4), "薄荷绿");
         assert_eq!(swatch_label(0, 99), "自定义");
+    }
+    #[test]
+    fn menu_accent_survives_extreme_custom_colors() {
+        for base in [0, 0xffffff, 0x8e8e8e, 0x8f8f8f, 0xff0077, 0x008877] {
+            for accent in [
+                base, 0, 0xffffff, 0xff00ff, 0xffff00, 0x555555, 0xaaaaaa, 0x1122ff,
+            ] {
+                let (bg, fg, link) = menu_palette(Some((base, base, accent)));
+                assert!(legible(bg, fg));
+                assert!(legible(bg, link) && legible(theme::mix(bg, link, 46), link));
+                assert!(legible(bg, theme::mix(bg, fg, 184)));
+            }
+        }
     }
     #[test]
     fn menus_follow_owner() {

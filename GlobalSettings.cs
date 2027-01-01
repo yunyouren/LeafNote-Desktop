@@ -13,6 +13,14 @@ using System.Drawing.Drawing2D;
 // drawing don't introduce coloured fringes. Text entry stays fully native.
 internal static class DialogText
 {
+    // Defer complex scripts, non-BMP text and combining marks to the
+    // regular text renderer, which provides font fallback and shaping.
+    static bool OutlineGlyph(char c)
+    {
+        return (c >= ' ' && c <= '~') || c == '·' || c == '…' || c == '›' || c == '✓' ||
+               (c >= '\u3000' && c <= '\u303f') || (c >= '\u4e00' && c <= '\u9fff') ||
+               (c >= '\ue000' && c <= '\uf8ff') || (c >= '\uff01' && c <= '\uff60');
+    }
     internal static void Draw(Graphics g,string text,Font font,Rectangle bounds,Color color,TextFormatFlags flags)
     {
         if (string.IsNullOrEmpty(text) || bounds.Width <= 0 || bounds.Height <= 0) return;
@@ -21,9 +29,9 @@ internal static class DialogText
         {
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
             using (var brush = new SolidBrush(color))
-            using (var format = new StringFormat(StringFormat.GenericTypographic))
+            using (var format = StringFormat.GenericTypographic)
             {
-                format.FormatFlags &= ~StringFormatFlags.NoClip;
+                format.FormatFlags &= ~(StringFormatFlags.NoClip | StringFormatFlags.NoFontFallback);
                 if ((flags & TextFormatFlags.WordBreak) == 0)
                     format.FormatFlags |= StringFormatFlags.NoWrap;
                 if ((flags & TextFormatFlags.EndEllipsis) != 0)
@@ -35,8 +43,8 @@ internal static class DialogText
                 // Hinting can snap narrow CJK strokes to a one-pixel bitmap.
                 // Trace short UI labels as outlines. Keep font fallback for
                 // arbitrary user titles, emoji and longer instructions.
-                if (text.Length<=32 && !text.Any(char.IsSurrogate) && !text.Contains("\n") &&
-                    (flags & TextFormatFlags.WordBreak)==0)
+                if (text.Length<=32 && (flags & TextFormatFlags.WordBreak)==0 &&
+                    text.All(OutlineGlyph) && font.FontFamily.IsStyleAvailable(font.Style))
                 {
                     var state=g.Save();
                     try
@@ -45,7 +53,8 @@ internal static class DialogText
                         g.SetClip(bounds,CombineMode.Intersect);
                         using (var glyphs=new GraphicsPath(FillMode.Winding))
                         {
-                            glyphs.AddString(text,font.FontFamily,(int)font.Style,font.SizeInPoints*g.DpiY/72f,bounds,format);
+                            float size = font.Unit==GraphicsUnit.Pixel ? font.Size : font.SizeInPoints*g.DpiY/72f;
+                            glyphs.AddString(text,font.FontFamily,(int)font.Style,size,bounds,format);
                             g.FillPath(brush,glyphs);
                             if(!font.Bold)using(var pen=new Pen(Color.FromArgb(38,color),0.42f))
                             {
@@ -53,10 +62,13 @@ internal static class DialogText
                                 g.DrawPath(pen,glyphs);
                             }
                         }
+                        return;
                     }
+                    catch (ArgumentException) { /* Non-outline or unavailable font. */ }
+                    catch (System.Runtime.InteropServices.ExternalException) { /* GDI+ path unavailable. */ }
                     finally {g.Restore(state);}
                 }
-                else g.DrawString(text,font,brush,bounds,format);
+                g.DrawString(text,font,brush,bounds,format);
             }
         }
         finally { g.TextRenderingHint = old; }
@@ -76,21 +88,35 @@ internal sealed class DialogLabel : Label
     }
 }
 
-internal static class DialogColors
+// Shared by the settings window, the resource picker and the preferences dialog.
+// Selection text uses a different tint from a filled primary button in dark mode.
+internal sealed class DialogColors
 {
-    internal static readonly Color Paper = Color.FromArgb(250, 249, 254);
-    internal static readonly Color Ink = Color.FromArgb(37, 32, 54);
-    internal static readonly Color Muted = Color.FromArgb(97, 91, 119);
-    internal static readonly Color Line = Color.FromArgb(218, 212, 237);
+    internal static readonly DialogColors Light = new DialogColors(false);
+    internal static readonly DialogColors Dark = new DialogColors(true);
     internal static readonly Color Accent = Color.FromArgb(105, 67, 192);
-    internal static readonly Color Tint = Color.FromArgb(239, 235, 252);
+    internal readonly Color Surface, Paper, Ink, Muted, Line, Link, Tint, Preview, Danger;
+
+    private static Color Rgb(int rgb) { return Color.FromArgb(255, Color.FromArgb(rgb)); }
+    private DialogColors(bool night)
+    {
+        Surface = Rgb(night ? 0x1b202d : 0xfefeff);
+        Paper = Rgb(night ? 0x232a3a : 0xf4f5fb);
+        Ink = Rgb(night ? 0xf1f4fb : 0x1c2030);
+        Muted = Rgb(night ? 0xbac3d7 : 0x62697e);
+        Line = Rgb(night ? 0x434c62 : 0xdde0ec);
+        Link = Rgb(night ? 0xcbbcff : 0x5532bf);
+        Tint = Rgb(night ? 0x413968 : 0xe6e2ff);
+        Preview = Rgb(night ? 0x272e40 : 0xeff1f9);
+        Danger = Rgb(night ? 0xff999e : 0xb72b40);
+    }
 }
 
 // Keep the native button's hit testing, keyboard, default and dialog behaviour.
 internal sealed class DialogButton : Button
 {
     internal bool Outline = true;
-    internal Color Edge = DialogColors.Line;
+    internal Color Edge = DialogColors.Light.Line;
     internal Color Highlight = DialogColors.Accent;
     private bool over, pressed;
 
@@ -116,13 +142,13 @@ internal sealed class DialogButton : Button
         float u = Height / 34f;
         bool focus = Focused && ShowFocusCues;
         using (var shape = Studio.DialogRound(new RectangleF(2, 2, Width-4, Height-4), 7*u))
-        using (var fill = new SolidBrush(Enabled ? BackColor : Edge))
+        using (var fill = new SolidBrush(Enabled ? BackColor : Color.FromArgb(21,Parent.ForeColor)))
         {
             g.FillPath(fill, shape);
             if (Enabled && over)
                 using (var wash = new SolidBrush(Color.FromArgb(pressed ? 48 : 20, ForeColor)))
                     g.FillPath(wash, shape);
-            if (Outline || focus)
+            if (Enabled && Outline || focus)
                 using (var pen = new Pen(focus ? Highlight : Edge, focus ? 2*u : u))
                     g.DrawPath(pen, shape);
             if (focus)
@@ -131,7 +157,7 @@ internal sealed class DialogButton : Button
         }
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         if (TextAlign == ContentAlignment.MiddleCenter) flags |= TextFormatFlags.HorizontalCenter;
-        var color = Enabled ? ForeColor : Parent.ForeColor;
+        var color = Enabled ? ForeColor : Color.FromArgb(172, Parent.ForeColor);
         DialogText.Draw(g, Text, Font, ClientRectangle, color, flags);
     }
 }
@@ -151,14 +177,14 @@ internal sealed class SettingToggle : CheckBox
         {
             float x = Width - 44*u;
             using (var path = Studio.DialogRound(new RectangleF(x, 3*u, 40*u, 22*u), 11*u))
-            using (var fill = new SolidBrush(Checked ? accent : DialogColors.Muted))
+            using (var fill = new SolidBrush(Checked ? accent : DialogColors.Light.Muted))
                 g.FillPath(fill, path);
             g.FillEllipse(Brushes.White, x+(Checked ? 20 : 3)*u, 5.5f*u, 17*u, 17*u);
         }
         else
         {
             using (var shape = Studio.DialogRound(new RectangleF(3*u, 5*u, 18*u, 18*u), 4*u))
-            using (var edge = new Pen(Checked ? accent : DialogColors.Muted, 1.25f*u))
+            using (var edge = new Pen(Checked ? accent : DialogColors.Light.Muted, 1.25f*u))
             {
                 if (Checked) using (var fill = new SolidBrush(accent)) g.FillPath(fill, shape);
                 g.DrawPath(edge, shape);
@@ -327,28 +353,28 @@ internal sealed class GlobalSettings : FramedDialog
         MaximizeBox = false;
         MinimizeBox = false;
         Text = "全局设置";
-        BackColor = DialogColors.Paper;
-        ForeColor = DialogColors.Ink;
+        BackColor = DialogColors.Light.Paper;
+        ForeColor = DialogColors.Light.Ink;
         DoubleBuffered = true;
 
         AddLabel("新建便签", 46, 12, 408, 30, true);
         AddLabel("宽度", 26, 53, 46, 28);
         width = AddSize("宽度（像素）", "width", 80, 53, 220, 1600, 310);
-        AddLabel("像素", 179, 53, 50, 28).ForeColor = DialogColors.Muted;
+        AddLabel("像素", 179, 53, 50, 28).ForeColor = DialogColors.Light.Muted;
         AddLabel("高度", 252, 53, 46, 28);
         height = AddSize("高度（像素）", "height", 306, 53, 120, 1200, 252);
-        AddLabel("像素", 405, 53, 50, 28).ForeColor = DialogColors.Muted;
+        AddLabel("像素", 405, 53, 50, 28).ForeColor = DialogColors.Light.Muted;
         top = AddCheck("默认置顶", "top", 26, 93, 184, false);
         markdown = AddCheck("默认开启 Markdown", "markdown", 252, 93, 216, false);
-        var hint = AddLabel("更改默认主题，请在设置中心选择「设为默认」。", 26, 128, 440, 26);
+        var hint = AddLabel("在设置中心点「设为新建默认」可更改默认主题。", 26, 128, 440, 26);
         hint.Font = new Font(Font.FontFamily,baseFont*.9f);
-        hint.ForeColor = DialogColors.Muted;
+        hint.ForeColor = DialogColors.Light.Muted;
         AddLabel("全部便签", 46, 173, 408, 30, true);
-        snap = AddCheck("自动吸附（拖动时靠近屏幕边缘贴靠）", "snap", 26, 215, 440, true);
+        snap = AddCheck("移动时自动吸附到屏幕边缘或相邻便签", "snap", 26, 215, 440, true);
         status = AddLabel(loadError, 18, 272, 232, 48);
         status.BackColor = BackColor;
-        status.ForeColor = Color.FromArgb(151, 41, 60);
-        var cancel = AddButton("取消", 264, Color.White, DialogColors.Ink, DialogColors.Line);
+        status.ForeColor = DialogColors.Light.Danger;
+        var cancel = AddButton("取消", 264, Color.White, DialogColors.Light.Ink, DialogColors.Light.Line);
         var save = AddButton("保存", 371, DialogColors.Accent, Color.White, DialogColors.Accent);
         cancel.DialogResult = DialogResult.Cancel;
         save.Click += delegate { Save(); };
@@ -356,7 +382,7 @@ internal sealed class GlobalSettings : FramedDialog
         AcceptButton = save;
         ActiveControl = width;
         ResumeLayout(true);
-        InstallCaption(35,3,DialogColors.Line,DialogColors.Accent);
+        InstallCaption(35,3,DialogColors.Light.Line,DialogColors.Accent);
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
         TrackLayout(area,1.25f,null);
         FitMonitor(area,MonitorLayout.Dpi(IntPtr.Zero,area));
@@ -389,7 +415,7 @@ internal sealed class GlobalSettings : FramedDialog
             Text = text,
             Bounds = new Rectangle(x, y, w, h),
             TextAlign = ContentAlignment.MiddleLeft,
-            BackColor = heading ? DialogColors.Tint : Color.White,
+            BackColor = heading ? DialogColors.Light.Tint : Color.White,
             Padding = Padding.Empty
         };
         if (heading)
@@ -437,8 +463,8 @@ internal sealed class GlobalSettings : FramedDialog
         float u = ClientSize.Width / 498f;
         var body = g.Save();
         g.TranslateTransform(3*u,35*u);
-        using (var tint = new SolidBrush(DialogColors.Tint))
-        using (var edge = new Pen(DialogColors.Line, u))
+        using (var tint = new SolidBrush(DialogColors.Light.Tint))
+        using (var edge = new Pen(DialogColors.Light.Line, u))
         using (var mark = new Pen(DialogColors.Accent, 1.6f*u))
         {
             foreach (int y in new[] { 11, 172 })

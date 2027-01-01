@@ -1,6 +1,18 @@
 // Inserted in the Studio constructor of an isolated smoke build.
  Shown+=(z,q)=>BeginInvoke(new Action(()=>{
  try{
+ Action<Form,string> sample=(form,name)=>{
+ if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")!="1")return;
+ // As a child of the isolated, offscreen Studio the form can lay out
+ // and print native children without activating any top-level window.
+ form.TopLevel=false;form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;
+ Controls.Add(form);form.Location=Point.Empty;form.Show();form.PerformLayout();
+ using(var shot=new Bitmap(form.Width,form.Height)){
+ form.DrawToBitmap(shot,new Rectangle(0,0,shot.Width,shot.Height));
+ shot.Save(Path.Combine(DataRoot(),"studio-"+name+".png"),System.Drawing.Imaging.ImageFormat.Png);
+ }
+ form.Hide();Controls.Remove(form);
+ };
  foreach(int k in new int[]{11,1,3,10,12,13,14,8,0,2,4,6,7,9}){
  SelectTab(k);RefreshNote();
  if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")=="1"){
@@ -63,6 +75,8 @@
  File.Delete(defaultPath);
  using(var resource=new ResourceCenter(this,false))
  using(var preferences=new GlobalSettings(DataRoot())){
+ sample(resource,"resources");
+ sample(preferences,"preferences");
  var sizes=preferences.Controls.OfType<NumericUpDown>().ToArray();
  sizes[0].Value=421;
  foreach(int dpi in new int[]{96,120,144,168,192,96,120}){
@@ -83,13 +97,44 @@
  if(originalScale>=1.24f&&zoom!=100)throw new Exception("preview zoom not restored");
  ChangeLook();
  if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")=="1"){
- foreach(int k in new[]{11,10,3,12}) {
+ using(var darkResources=new ResourceCenter(this,false))sample(darkResources,"resources-dark");
+ foreach(int k in new[]{11,10,3,12,8}) {
  SelectTab(k);RefreshNote();PerformLayout();Refresh();
  using(var image=new Bitmap(Width,Height)){
  DrawToBitmap(image,new Rectangle(0,0,Width,Height));
  image.Save(Path.Combine(DataRoot(),"studio-dark"+k+".png"),System.Drawing.Imaging.ImageFormat.Png);}
  }}
  SelectTab(10);
+ // The same ten component IDs are available in both views. Validate
+ // actual button clicks, shared state, whole-set borrowing and unlocking.
+ var keyset=MixGroups.SelectMany(ComponentKeys).ToArray();
+ if(keyset.Distinct().Count()!=keyset.Length||!new HashSet<string>(keyset).SetEquals(defaults.Keys))
+ throw new Exception("missing or duplicate component keys");
+ var minimal=ParseTheme("{\"kind\":0,\"ink\":334455}");
+ if(minimal.Count!=defaults.Count||(int)minimal["ink"]!=334455)throw new Exception("legacy defaults");
+ SelectTab(8);
+ foreach(int group in MixGroups){
+ var pin=fields.Controls["lock"+group] as Tile;
+ if(pin==null||pin.Selected)throw new Exception("missing gallery pin "+group);
+ pin.PerformClick();
+ if(!locked.Contains(group))throw new Exception("cannot lock "+group);
+ }
+ if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")=="1"){
+ PerformLayout();Refresh();
+ using(var frame=new Bitmap(Width,Height)){
+ DrawToBitmap(frame,new Rectangle(0,0,Width,Height));
+ frame.Save(Path.Combine(DataRoot(),"studio-locked.png"),System.Drawing.Imaging.ImageFormat.Png);}}
+ var lockedStyle=Clone(current);
+ ApplySet(themes[2]);
+ if(!keyset.All(k=>json.Serialize(current[k])==json.Serialize(lockedStyle[k])))
+ throw new Exception("locked style changed");
+ SelectTab(10);
+ foreach(int group in MixGroups){
+ var pick=fields.Controls.OfType<SelectButton>().Single(b=>Equals(b.Tag,group));
+ if(pick.Enabled)throw new Exception("lock not shared "+group);
+ ((Tile)fields.Controls["lock"+group]).PerformClick();
+ if(locked.Contains(group))throw new Exception("cannot unlock "+group);
+ }
  var savedPart=Path.Combine(DataRoot(),"qa.leafpart");
  var baseline=Clone(current);
  foreach(int group in MixGroups){

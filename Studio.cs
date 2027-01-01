@@ -348,11 +348,10 @@ class Studio:Form {
  }
  class Sheet:Panel{public Sheet(){DoubleBuffered=true;}}
  void Colors(){
- Surface=Hex(night?0x1b202d:0xfefeff);Paper=Hex(night?0x232a3a:0xf4f5fb);
- TextInk=Hex(night?0xf1f4fb:0x1c2030);Muted=Hex(night?0xbac3d7:0x62697e);Edge=Hex(night?0x434c62:0xdde0ec);
- Mint=Hex(night?0xcbbcff:0x5532bf);Soft=Hex(night?0x413968:0xe6e2ff);Accent=DialogColors.Accent;
- PreviewTone=Hex(night?0x272e40:0xeff1f9);
- Hover=Blend(Surface,Mint,night?25:16);Danger=Hex(night?0xff999e:0xb72b40);
+ var palette=night?DialogColors.Dark:DialogColors.Light;
+ Surface=palette.Surface;Paper=palette.Paper;TextInk=palette.Ink;Muted=palette.Muted;Edge=palette.Line;
+ Mint=palette.Link;Soft=palette.Tint;Accent=DialogColors.Accent;PreviewTone=palette.Preview;
+ Hover=Blend(Surface,Mint,night?25:16);Danger=palette.Danger;
  }
  void History(){
  if(busy)return;
@@ -949,6 +948,12 @@ class Studio:Form {
  if(selected<0){selected=options.Count;options.Add("自定义");}
  return selected;
  }
+ void ToggleComponent(int group){
+ if(!locked.Add(group))locked.Remove(group);
+ Redraw();
+ var next=fields.Controls["lock"+group];
+ if(next!=null)next.Focus();
+ }
  void ComponentRow(int group){
  int y=cursorY;cursorY+=page==MixerPage?39:42;
  string name=ComponentName(group);
@@ -966,11 +971,9 @@ class Studio:Form {
  Changed();Redraw();
  });
  choice.Tag=group;choice.AccessibleName=name+"的来源";
- tip.SetToolTip(choice,options[selected]);
- var pin=(Tile)B(fields,"",310,y,34,30,()=>{
- if(!locked.Add(group))locked.Remove(group);
- Redraw();
- });
+ tip.SetToolTip(choice,name+" · "+options[selected]);
+ var pin=(Tile)B(fields,"",310,y,34,30,()=>ToggleComponent(group));
+ pin.Name="lock"+group;
  bool on=locked.Contains(group);
  pin.Icon=on?"\uE72E":"\uE785";pin.ForeColor=on?Mint:Muted;
  pin.BackColor=on?Soft:Surface;
@@ -989,7 +992,7 @@ class Studio:Form {
  tip.SetToolTip(pick,"选择要分享的组件，导出当前预览中的设置");
  B(fields,"导出组件",130,y,102,30,ExportPart);
  B(fields,"导入组件",240,y,104,30,ImportPart,true);
- L(fields,"导入后可在本次混搭中复用。锁定组保持不变。",0,cursorY,350,28,9);
+ L(fields,locked.Count==0?"点锁图标，切换整套时保留该组。":"已锁定 "+locked.Count+" 组。解锁后可更换来源或导入。",0,cursorY,350,28,9);
  }
  void ExportPart(){
  using(var d=new SaveFileDialog{Filter="轻笺组件|*.leafpart",FileName=ComponentName(MixGroups[exportIndex])}){
@@ -1015,7 +1018,7 @@ class Studio:Form {
  current=UnlockedTheme(src);Rebuild();Changed();
  }
  void Gallery(){
- L(fields,"选择成套样式，保留勾选的分组",0,0,350,25,9);
+ L(fields,"选择一套样式，在右侧查看效果",0,0,350,25,9);
  for(int j=0;j<styles.Count;j++){
  int i=styles[j];var t=themes[i];
  var button=(Tile)B(fields,labels[i],(j%2)*175,31+j/2*50,167,45,()=>{
@@ -1023,15 +1026,18 @@ class Studio:Form {
  button.Sample=true;button.Swatch=Actual(t,"accent");button.ForeColor=Hex((int)t["ink"]);button.BackColor=Hex((int)t["bg"]);
  button.Selected=index==i;button.Detail=hints[j];button.AccessibleDescription=hints[j];
  }
- L(fields,"切换整套时保留",0,337,300,26,10,true);
- int[] groups={1,2,3,4,5,6,7,9};
- for(int j=0;j<groups.Length;j++){
- int g=groups[j];bool on=locked.Contains(g);
- var b=B(fields,(on?"✓ ":"")+(g==4?"标题级":g==5?"行内":g==9?"装饰":Names[g]),j%4*87,370+j/4*35,82,30,()=>{
- if(!locked.Add(g))locked.Remove(g);Rebuild();});
+ L(fields,"切换整套时保留",0,337,222,26,10,true);
+ L(fields,locked.Count==0?"未锁定":"已锁定 "+locked.Count+" 组",220,337,123,26,9).TextAlign=ContentAlignment.MiddleRight;
+ string[] shortNames={"背景","标题栏","正文","边框","阴影","装饰","标题级","行内","待办","工具栏"};
+ for(int j=0;j<MixGroups.Length;j++){
+ int g=MixGroups[j];bool on=locked.Contains(g);
+ var b=(Tile)B(fields,(on?"✓ ":"")+shortNames[j],j%5*70,370+j/5*35,64,30,()=>ToggleComponent(g));
+ b.Name="lock"+g;b.Selected=on;
+ b.AccessibleName=(on?"解锁":"锁定")+ComponentName(g);
+ tip.SetToolTip(b,b.AccessibleName);
  if(on){b.BackColor=Soft;b.ForeColor=Mint;}
  }
- L(fields,"可在「布局装饰」里替换照片与贴纸",0,442,342,29,9);
+ L(fields,"锁定与「组件混搭」同步，仅在本次设置中生效。",0,442,344,29,9);
  }
  void LayerPage(){
  Choice("layout","版式","经典","侧边色条","照片封面","相框","日期栏");
@@ -1551,7 +1557,7 @@ class Studio:Form {
  }
  if(!Selected)return;
  var check=new Rectangle(Width-owner.Px(32),owner.Px(9),owner.Px(22),owner.Px(22));
- using(var brush=new SolidBrush(owner.Purple))g.FillEllipse(brush,check);
+ using(var brush=new SolidBrush(DialogColors.Accent))g.FillEllipse(brush,check);
  DialogText.Draw(g,"✓",Font,check,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
  }
  void PaintTheme(Graphics g,RectangleF r,float u){
@@ -1579,11 +1585,14 @@ class Studio:Form {
  if(kind==4)using(var veil=new SolidBrush(Color.FromArgb(172,bg)))g.FillRectangle(veil,r);
  using(var header=new Font(String.IsNullOrEmpty(title)?family:title,16*u,FontStyle.Bold,GraphicsUnit.Pixel))
  using(var body=new Font(family,13*u,(bool)t["bold"]?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
- using(var brush=new SolidBrush(ink)){
- g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
- g.DrawString("周末计划",header,brush,start,top);
- g.DrawString("去公园散步",body,brush,start,top+31*u);
- if(top+76*u<r.Bottom)g.DrawString("读完手边的书",body,brush,start,top+56*u);
+ {
+ var area=new Rectangle((int)start,(int)top,(int)(r.Right-start-9*u),(int)(23*u));
+ const TextFormatFlags flags=TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+ DialogText.Draw(g,"周末计划",header,area,ink,flags);
+ area.Y+=(int)(28*u);
+ DialogText.Draw(g,"去公园散步",body,area,ink,flags);
+ area.Y+=(int)(24*u);
+ if(area.Bottom<r.Bottom)DialogText.Draw(g,"读完手边的书",body,area,ink,flags);
  }
  }
  void PaintLayout(Graphics g,RectangleF r,float u){
@@ -1630,14 +1639,9 @@ class Studio:Form {
  ResourceCard Selected{get{return showLayouts?selectedLayout:selectedTheme;}}
  public ResourceCenter(Studio studio,bool startLayouts){
  Studio=studio;
- bool night=studio.night;
- Purple=Hex(night?0xc2aaff:0x5734c4);Line=Hex(night?0x49475f:0xd9d8e7);
- PreviewFill=Hex(night?0x37314b:0xece8fa);CellFill=Hex(night?0x302b42:0xfbfbfe);
- canvas=Hex(night?0x242232:0xf8f8fc);ink=Hex(night?0xf6f3ff:0x202034);muted=Hex(night?0xb5adca:0x59586e);
- if(!night){
- Purple=DialogColors.Accent;Line=DialogColors.Line;PreviewFill=DialogColors.Tint;
- canvas=DialogColors.Paper;ink=DialogColors.Ink;muted=DialogColors.Muted;
- }
+ var palette=studio.night?DialogColors.Dark:DialogColors.Light;
+ Purple=palette.Link;Line=palette.Line;PreviewFill=palette.Tint;CellFill=palette.Surface;
+ canvas=palette.Paper;ink=palette.Ink;muted=palette.Muted;
  var area=Screen.FromHandle(studio.Visible?studio.Handle:studio.note).WorkingArea;
  Unit=MonitorLayout.Fit(area,MonitorLayout.Dpi(studio.Visible?studio.Handle:studio.note,area),696,645);
  Font=new Font("Microsoft YaHei UI",10*Unit/MonitorLayout.SystemScale);BackColor=canvas;ForeColor=ink;Text="资源中心";StartPosition=FormStartPosition.CenterScreen;
@@ -1654,10 +1658,10 @@ class Studio:Form {
  AddAt(this,new Panel{BackColor=Line},0,563,690,1);
  var cancel=ButtonAt(this,"取消",22,573,88,33,()=>DialogResult=DialogResult.Cancel);
  cancel.DialogResult=DialogResult.Cancel;CancelButton=cancel;
- status=AddAt(this,new Label{TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true},124,573,355,33);status.ForeColor=muted;
- confirm=ButtonAt(this,"✓  应用到此便签",506,573,162,33,Confirm);
+ status=AddAt(this,new DialogLabel{TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true},124,573,355,33);status.ForeColor=muted;
+ confirm=ButtonAt(this,"应用到此便签",506,573,162,33,Confirm);
  confirm.BackColor=DialogColors.Accent;((DialogButton)confirm).Edge=DialogColors.Accent;confirm.ForeColor=Color.White;
- InstallCaption(Px(28),Math.Max(1,Px(5)/2),Line,Purple);
+ InstallCaption(Px(28),Math.Max(1,Px(5)/2),Line,DialogColors.Accent);
  themes=studio.ResourceThemes();
  selectedTheme=themes.FirstOrDefault(c=>studio.json.Serialize(c.Data)==studio.json.Serialize(studio.current));
  ChangeTab(startLayouts);
@@ -1714,11 +1718,11 @@ class Studio:Form {
  name.TextAlign=ContentAlignment.MiddleLeft;((DialogButton)name).Outline=false;
  }
  if(cards.Length==0){
- var empty=AddAt(grid,new Label{Text=onlyStars?"暂无收藏":"暂无可用版式"},0,16,620,36);
+ var empty=AddAt(grid,new DialogLabel{Text=onlyStars?"还没有收藏。点资源名称左侧的星标即可收藏。":"暂无可用版式"},0,16,620,36);
  empty.ForeColor=muted;empty.TextAlign=ContentAlignment.MiddleCenter;
  }
  StyleButton(theme,!showLayouts);StyleButton(layout,showLayouts);StyleButton(all,!onlyStars);StyleButton(stars,onlyStars);
- confirm.Enabled=Selected!=null&&cards.Contains(Selected);
+ SelectionStatus(Selected!=null&&cards.Contains(Selected));
  grid.ResumeLayout(true);
  grid.AutoScrollPosition=new Point(0,position);
  }
@@ -1728,7 +1732,12 @@ class Studio:Form {
  thumb.Selected=ReferenceEquals(thumb.Resource,card);
  thumb.Invalidate();
  }
- confirm.Enabled=true;
+ SelectionStatus(true);
+ }
+ void SelectionStatus(bool enabled){
+ confirm.Enabled=enabled;
+ if(showLayouts&&layouts==null)return;
+ status.Text=enabled?"已选 · "+Selected.Name:onlyStars?"从收藏中选择"+(showLayouts?"版式":"主题"):"选择"+(showLayouts?"版式":"主题")+"后应用到当前便签";
  }
  void ToggleStar(ResourceCard card){
  try{
