@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -7,6 +8,73 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 using System.Drawing.Drawing2D;
+
+// Static labels use grayscale antialiasing so fractional DPI and offscreen
+// drawing don't introduce coloured fringes. Text entry stays fully native.
+internal static class DialogText
+{
+    internal static void Draw(Graphics g,string text,Font font,Rectangle bounds,Color color,TextFormatFlags flags)
+    {
+        if (string.IsNullOrEmpty(text) || bounds.Width <= 0 || bounds.Height <= 0) return;
+        var old = g.TextRenderingHint;
+        try
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            using (var brush = new SolidBrush(color))
+            using (var format = new StringFormat(StringFormat.GenericTypographic))
+            {
+                format.FormatFlags &= ~StringFormatFlags.NoClip;
+                if ((flags & TextFormatFlags.WordBreak) == 0)
+                    format.FormatFlags |= StringFormatFlags.NoWrap;
+                if ((flags & TextFormatFlags.EndEllipsis) != 0)
+                    format.Trimming = StringTrimming.EllipsisCharacter;
+                format.LineAlignment = StringAlignment.Center;
+                format.Alignment = (flags & TextFormatFlags.HorizontalCenter) != 0
+                    ? StringAlignment.Center : (flags & TextFormatFlags.Right) != 0
+                    ? StringAlignment.Far : StringAlignment.Near;
+                // Hinting can snap narrow CJK strokes to a one-pixel bitmap.
+                // Trace short UI labels as outlines. Keep font fallback for
+                // arbitrary user titles, emoji and longer instructions.
+                if (text.Length<=32 && !text.Any(char.IsSurrogate) && !text.Contains("\n") &&
+                    (flags & TextFormatFlags.WordBreak)==0)
+                {
+                    var state=g.Save();
+                    try
+                    {
+                        g.SmoothingMode=SmoothingMode.AntiAlias;
+                        g.SetClip(bounds,CombineMode.Intersect);
+                        using (var glyphs=new GraphicsPath(FillMode.Winding))
+                        {
+                            glyphs.AddString(text,font.FontFamily,(int)font.Style,font.SizeInPoints*g.DpiY/72f,bounds,format);
+                            g.FillPath(brush,glyphs);
+                            if(!font.Bold)using(var pen=new Pen(Color.FromArgb(38,color),0.42f))
+                            {
+                                pen.LineJoin=LineJoin.Round;
+                                g.DrawPath(pen,glyphs);
+                            }
+                        }
+                    }
+                    finally {g.Restore(state);}
+                }
+                else g.DrawString(text,font,brush,bounds,format);
+            }
+        }
+        finally { g.TextRenderingHint = old; }
+    }
+}
+
+internal sealed class DialogLabel : Label
+{
+    public DialogLabel(){DoubleBuffered=true;UseMnemonic=false;}
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+        if(TextAlign==ContentAlignment.MiddleRight)flags|=TextFormatFlags.Right;
+        if(TextAlign==ContentAlignment.MiddleCenter)flags|=TextFormatFlags.HorizontalCenter;
+        if(Height>=Font.Height*2)flags|=TextFormatFlags.WordBreak;
+        DialogText.Draw(e.Graphics,Text,Font,ClientRectangle,ForeColor,flags);
+    }
+}
 
 internal static class DialogColors
 {
@@ -64,7 +132,7 @@ internal sealed class DialogButton : Button
         var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         if (TextAlign == ContentAlignment.MiddleCenter) flags |= TextFormatFlags.HorizontalCenter;
         var color = Enabled ? ForeColor : Parent.ForeColor;
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, color, flags);
+        DialogText.Draw(g, Text, Font, ClientRectangle, color, flags);
     }
 }
 
@@ -100,7 +168,7 @@ internal sealed class SettingToggle : CheckBox
                     g.DrawLines(pen, new[] { new PointF(6*u,14*u), new PointF(10*u,18*u), new PointF(18*u,10*u) });
         }
         var r = Sliding ? new Rectangle(0,0,Width-(int)(48*u),Height) : new Rectangle((int)(26*u),0,Width-(int)(26*u),Height);
-        TextRenderer.DrawText(g, Text, Font, r, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        DialogText.Draw(g, Text, Font, r, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         if (Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g, ClientRectangle);
     }
 }
@@ -227,7 +295,7 @@ internal abstract class FramedDialog : Form
             g.DrawLine(ink, h*.61f,h*.56f,h*.82f,h*.56f);
         }
         using (var title = new Font(Font, FontStyle.Bold))
-            TextRenderer.DrawText(g, Text, title, new Rectangle(h*5/4,0,ClientSize.Width-3*h,h), ForeColor,
+            DialogText.Draw(g, Text, title, new Rectangle(h*5/4,0,ClientSize.Width-3*h,h), ForeColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 }
@@ -316,7 +384,7 @@ internal sealed class GlobalSettings : FramedDialog
 
     private Label AddLabel(string text, int x, int y, int w, int h, bool heading = false)
     {
-        var label = new Label
+        var label = new DialogLabel
         {
             Text = text,
             Bounds = new Rectangle(x, y, w, h),

@@ -98,7 +98,7 @@ class Studio:Form {
  if(Math.Abs(next-scale)<.0001f)return;
  int previousMode=mode.SelectedIndex;
  int offset=(int)Math.Round(-fields.AutoScrollPosition.Y*next/scale);
- int previousZoom=zoom;
+ int previousZoom=requestedZoom;
  SuspendLayout();
  try{
  busy=true;timer.Stop();
@@ -113,7 +113,7 @@ class Studio:Form {
  source.Items.Clear();source.Items.AddRange(labels.ToArray());source.SelectedIndex=index;
  mode.SelectedIndex=previousMode;
  Rebuild();fields.AutoScrollPosition=new Point(0,offset);
- zoom=previousZoom;RefreshNote();ThemeFrame();
+ requestedZoom=previousZoom;RefreshNote();ThemeFrame();
  }finally{busy=false;ResumeLayout(true);}
  }
  protected override void WndProc(ref Message m){
@@ -144,9 +144,9 @@ class Studio:Form {
  }
  var flags=TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding;
  using(var brand=new Font(Font.FontFamily,11*fontScale,FontStyle.Bold))
- TextRenderer.DrawText(g,"轻笺   设置中心",brand,new Rectangle(D(49),0,D(150),h),TextInk,flags);
- using(var line=new Pen(Edge))g.DrawLine(line,D(202),D(13),D(202),D(31));
- TextRenderer.DrawText(g,"当前便签  ·  "+noteTitle,Font,new Rectangle(D(220),0,D(652),h),Muted,flags);
+ DialogText.Draw(g,"轻笺设置",brand,new Rectangle(D(49),0,D(150),h),TextInk,flags);
+ using(var line=new Pen(Edge))g.DrawLine(line,D(176),D(13),D(176),D(31));
+ DialogText.Draw(g,"当前便签  ·  "+noteTitle,Font,new Rectangle(D(204),0,D(668),h),Muted,flags);
  }
  internal sealed class FrameButton:Button{
  public bool Danger;bool Over;
@@ -183,7 +183,7 @@ class Studio:Form {
  const int Auto=0x1000000;
 
  static Color Hex(int x){return Color.FromArgb(x>>16&255,x>>8&255,x&255);}
- static Color TextInk,Muted,Mint,Soft,Paper,Surface,Edge,Accent,Hover,Danger;
+ static Color TextInk,Muted,Mint,Soft,Paper,Surface,Edge,Accent,Hover,Danger,PreviewTone;
  static Color Blend(Color a,Color b,int t){
  return Color.FromArgb((a.R*(255-t)+b.R*t)/255,(a.G*(255-t)+b.G*t)/255,(a.B*(255-t)+b.B*t)/255);
  }
@@ -206,7 +206,7 @@ class Studio:Form {
  }
  protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e){
  using(var f=new Font("Segoe MDL2 Assets",e.Item.Font.Size))
- TextRenderer.DrawText(e.Graphics,"\uE73E",f,new Rectangle(e.ImageRectangle.X+3,e.ImageRectangle.Y,e.ImageRectangle.Width,e.ImageRectangle.Height),Mint,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+ DialogText.Draw(e.Graphics,"\uE73E",f,new Rectangle(e.ImageRectangle.X+3,e.ImageRectangle.Y,e.ImageRectangle.Width,e.ImageRectangle.Height),Mint,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  }
  }
  static ContextMenuStrip Choices(Control owner,bool checks){
@@ -218,7 +218,7 @@ class Studio:Form {
  Button undo,redo,reset,apply,zoomText,skin;
  Label changeCount;
  Panel rail,stage;
- int level=1,section,hit,zoom=100,backdrop;
+ int level=1,section,hit,zoom=100,requestedZoom=100,backdrop;
  string palette="",snapshot;
  readonly Stack<string> past=new Stack<string>(),future=new Stack<string>();
  readonly List<KeyValuePair<int,Rectangle>> zones=new List<KeyValuePair<int,Rectangle>>();
@@ -254,28 +254,44 @@ class Studio:Form {
  var format=TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPadding;
  if(Detail.Length>0){
  int middle=Height/2;
- TextRenderer.DrawText(g,Text,Font,new Rectangle(start,(int)(3*u),width,middle),fg,format);
+ DialogText.Draw(g,Text,Font,new Rectangle(start,(int)(3*u),width,middle),fg,format);
  using(var sub=new Font(Font.FontFamily,Font.Size*.86f))
- TextRenderer.DrawText(g,Detail,sub,new Rectangle(start,middle,width,middle-(int)(3*u)),Blend(BackColor,fg,199),format);
- }else TextRenderer.DrawText(g,Text,Font,new Rectangle(start,0,width,Height),fg,format);
+ DialogText.Draw(g,Detail,sub,new Rectangle(start,middle,width,middle-(int)(3*u)),Blend(BackColor,fg,199),format);
+ }else DialogText.Draw(g,Text,Font,new Rectangle(start,0,width,Height),fg,format);
  if(Selected)using(var check=new Font("Segoe MDL2 Assets",Font.Size))
- TextRenderer.DrawText(g,"\uE73E",check,new Rectangle(Width-(int)(26*u),0,(int)(24*u),Height),fg,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+ DialogText.Draw(g,"\uE73E",check,new Rectangle(Width-(int)(26*u),0,(int)(24*u),Height),fg,TextFormatFlags.NoPadding|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  return;
  }
  bool focus=Focused&&ShowFocusCues;
+ if(Dot&&Text==""&&Swatch>=0){
+ float inset=Math.Max(2,2*u);
+ var box=new RectangleF(inset,inset,Width-2*inset,Height-2*inset);
+ using(var shape=Round(box,8*u))
+ using(var fill=new SolidBrush(Hex(Swatch)))
+ using(var edge=new Pen(Selected||focus?Mint:over?Blend(Edge,Mint,180):Blend(Hex(Swatch),Hex(0x38333f),32),Selected||focus?1.9f*u:u)){
+ g.FillPath(fill,shape);g.DrawPath(edge,shape);
+ }
+ if(Selected){
+ var ink=((Swatch>>16)*299+((Swatch>>8)&255)*587+(Swatch&255)*114)>148000?Hex(0x502aab):Color.White;
+ using(var pen=new Pen(ink,2.4f*u)){
+ pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
+ g.DrawLines(pen,new[]{new PointF(Width/2-6*u,Height/2),new PointF(Width/2-2*u,Height/2+4*u),new PointF(Width/2+6*u,Height/2-4*u)});
+ }}
+ return;
+ }
  Color fillColor=BackColor;
  if(Enabled&&over&&Swatch<0)fillColor=BackColor==Accent?Blend(Accent,Color.Black,30):BackColor==Soft?Blend(Soft,Mint,22):Hover;
  using(var path=Round(r,8*u))using(var brush=new SolidBrush(fillColor)){
  g.FillPath(brush,path);
- if(Outline||focus)using(var pen=new Pen(focus?Mint:over?Blend(Edge,Mint,125):Edge,focus?1.6f*u:u))g.DrawPath(pen,path);}
- if(Selected&&Icon!=""&&BackColor!=Accent){
+ if(Outline||focus)using(var pen=new Pen(focus?Mint:Selected?Blend(Edge,Mint,152):over?Blend(Edge,Mint,125):Edge,focus?1.6f*u:u))g.DrawPath(pen,path);}
+ if(Selected&&Icon!=""&&BackColor!=Accent&&BackColor!=Soft){
  using(var mark=Round(new RectangleF(4*u,Height/2f-8*u,3*u,16*u),1.5f*u))
  using(var accent=new SolidBrush(Mint))g.FillPath(accent,mark);
  }
  int x=0;var rect=ClientRectangle;
  if(Icon!=""){
- int w=(int)(36*u);using(var font=new Font("Segoe MDL2 Assets",Font.Size+1))
- TextRenderer.DrawText(g,Icon,font,new Rectangle(1,0,Text==""?Width:w,Height),fg,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+ int w=(int)(39*u);using(var font=new Font("Segoe MDL2 Assets",Font.Size+1))
+ DialogText.Draw(g,Icon,font,new Rectangle(1,0,Text==""?Width:w,Height),fg,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
  x=w;}
  if(Swatch>=0){
  int d=(int)((Dot?23:15)*u);
@@ -287,13 +303,13 @@ class Studio:Form {
  }
  if(Selected||over)using(var frame=Round(new RectangleF(l-2*u,t-2*u,d+4*u,d+4*u),u*(Dot?8:6)))
  using(var pen=new Pen(Selected?Mint:Blend(Edge,Mint,124),Selected?2*u:u))g.DrawPath(pen,frame);
- if(Selected)TextRenderer.DrawText(g,"✓",Font,new Rectangle(l,t,d,d),((Swatch>>16)*299+((Swatch>>8)&255)*587+(Swatch&255)*114)>148000?Color.Black:Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+ if(Selected)DialogText.Draw(g,"✓",Font,new Rectangle(l,t,d,d),((Swatch>>16)*299+((Swatch>>8)&255)*587+(Swatch&255)*114)>148000?Color.Black:Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  if(Dot)rect=new Rectangle(0,t+d+2,Width,Height-t-d-2);else x=l+d+(int)(6*u);
  }
  if(this is SelectButton){x=(int)(9*u);rect.Width-=Height;}rect.X+=x;rect.Width-=x;
  var flags=TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
- if(TextAlign==ContentAlignment.MiddleCenter)flags|=TextFormatFlags.HorizontalCenter;
- TextRenderer.DrawText(g,Text,Font,rect,fg,flags);
+ if(TextAlign==ContentAlignment.MiddleCenter&&Icon=="")flags|=TextFormatFlags.HorizontalCenter;
+ DialogText.Draw(g,Text,Font,rect,fg,flags);
  }
  }
  class Switch:CheckBox{
@@ -332,9 +348,10 @@ class Studio:Form {
  }
  class Sheet:Panel{public Sheet(){DoubleBuffered=true;}}
  void Colors(){
- Surface=Hex(night?0x1c2231:0xfdfcfe);Paper=Hex(night?0x242c3b:0xf3f0fb);
- TextInk=Hex(night?0xf2f4fb:0x252036);Muted=Hex(night?0xbdc5d4:0x615b77);Edge=Hex(night?0x424b5f:0xdad4ed);
- Mint=Hex(night?0xcbbcff:0x6440ac);Soft=Hex(night?0x403958:0xefebfc);Accent=DialogColors.Accent;
+ Surface=Hex(night?0x1b202d:0xfefeff);Paper=Hex(night?0x232a3a:0xf4f5fb);
+ TextInk=Hex(night?0xf1f4fb:0x1c2030);Muted=Hex(night?0xbac3d7:0x62697e);Edge=Hex(night?0x434c62:0xdde0ec);
+ Mint=Hex(night?0xcbbcff:0x5532bf);Soft=Hex(night?0x413968:0xe6e2ff);Accent=DialogColors.Accent;
+ PreviewTone=Hex(night?0x272e40:0xeff1f9);
  Hover=Blend(Surface,Mint,night?25:16);Danger=Hex(night?0xff999e:0xb72b40);
  }
  void History(){
@@ -351,7 +368,7 @@ class Studio:Form {
  for(int i=0;i<list.Count;i++)if(!Equals(list[i],src[i]))count++;
  }else if(!Equals(current[k],original[k]))count++;
  }
- stale=count>0;changeCount.Text=stale?count+" 项未应用":"没有未应用的更改";
+ stale=count>0;changeCount.Text=stale?count+" 项更改待应用":"";
  undo.Enabled=past.Count>0;redo.Enabled=future.Count>0;
  }
  void Travel(bool forward){
@@ -401,9 +418,10 @@ class Studio:Form {
  if(hit>=11&&hit<=16&&r.Right+D(42)<picture.Width){
  var label=new Rectangle(r.Right+D(6),r.Top+Math.Max(0,(r.Height-D(19))/2),D(30),D(19));
  using(var b=new SolidBrush(Soft))using(var path=Round(label,D(5)))g.FillPath(b,path);
- TextRenderer.DrawText(g,"H"+(hit-10),Font,label,Mint,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+ DialogText.Draw(g,"H"+(hit-10),Font,label,Mint,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  }}
  void SetZoom(int value){
+ requestedZoom=value;
  var src=picture.Image;
  int sw=src==null?D(326):src.Width,sh=src==null?D(338):src.Height;
  double limit=Math.Min((stage.Width-D(16))/(double)sw,(stage.Height-D(16))/(double)sh);
@@ -415,10 +433,12 @@ class Studio:Form {
  picture.SetBounds((stage.Width-w)/2,(stage.Height-h)/2,w,h);stage.Invalidate();
  }
  void DrawStage(object o,PaintEventArgs e){
- var g=e.Graphics;var color=backdrop==0?(night?0x303042:0xece9fa):backdrop==1?0x32394b:0xfbf9f2;
- g.Clear(Hex(color));
- using(var brush=new SolidBrush(Color.FromArgb(44,Hex(0x8089ab)))){
- for(int y=0;y<stage.Height;y+=D(13))for(int x=0;x<stage.Width;x+=D(13))g.FillRectangle(brush,x,y,1,1);}
+ var g=e.Graphics;g.Clear(PreviewTone);
+ if(backdrop!=0){
+ g.SmoothingMode=SmoothingMode.AntiAlias;
+ using(var shape=Round(new RectangleF(1,1,stage.Width-2,stage.Height-2),D(8)))
+ using(var fill=new SolidBrush(Hex(backdrop==1?0x32394b:0xfbf9f2)))g.FillPath(fill,shape);
+ }
  // The Rust preview already contains the per-note shadow and alpha.
  }
 
@@ -566,27 +586,67 @@ class Studio:Form {
  if(previous!=null)previous.Dispose();nav.Clear();Build();Library();index=Math.Min(oldIndex,labels.Count-1);
  source.SelectedIndex=index;mode.SelectedIndex=oldMode;Rebuild();RefreshNote();ResumeLayout();
  }
+ void Rule(int y){
+ Place(fields,new Panel{BackColor=Edge},0,y,344,1);
+ }
+ void PaperColor(int color){
+ Put("bg",color);Put("kind",0);
+ if(I("opacity")==0)Put("opacity",100);
+ Rebuild();
+ }
  void Overview(){
- Number("radius","圆角",0,40);
- Number("opacity","不透明度",0,100);
- Choice("depth","阴影","关闭","轻柔","明显");
- L(fields,"纸张颜色",0,cursorY+3,170,28,11,true);
- B(fields,"自定义…",227,cursorY,105,30,()=>SelectTab(1));
- cursorY+=38;
- int[] colors={0xfff9ed,0xffe5e5,0xffefb2,0xdaf4e6,0xdeeeff,0xece3fd,0xe8e9ee};
+ L(fields,"纸张颜色",0,2,186,30,11,true);
+ var custom=B(fields,"自定义颜色…",233,1,111,30,()=>{
+ using(var dialog=new ColorDialog{FullOpen=true,Color=Hex(I("bg"))})
+ if(dialog.ShowDialog(this)==DialogResult.OK)PaperColor(dialog.Color.ToArgb()&0xffffff);
+ });
+ custom.BackColor=Surface;custom.ForeColor=Mint;
+ int[] colors={0xfff9ed,0xffefb2,0xdaf4e6,0xdeeeff,0xffe5e5,0xece3fd,0xe8e9ee};
+ if(I("kind")==0&&!colors.Contains(I("bg")))colors[6]=I("bg");
  for(int j=0;j<colors.Length;j++){
  int c=colors[j];
- var chip=(Tile)B(fields,"",j*48,cursorY,42,38,()=>{
- Put("bg",c);Put("kind",0);if(I("opacity")==0)Put("opacity",100);Rebuild();
- });
+ var chip=(Tile)B(fields,"",j*50,39,44,46,()=>PaperColor(c));
  chip.Swatch=c;chip.Dot=true;chip.Selected=I("kind")==0&&I("bg")==c;
  chip.AccessibleName="纯色纸张 #"+c.ToString("X6");tip.SetToolTip(chip,chip.AccessibleName);
  }
- cursorY+=54;
- L(fields,"组件混搭",0,cursorY,160,31,11,true);
- B(fields,"全部组件 ›",227,cursorY,105,30,()=>SelectTab(MixerPage));
- cursorY+=41;QuickMix();
- L(fields,"锁定的组件在本次切换整套主题时保留。",0,cursorY,345,28,9);
+ Rule(104);
+ OverviewSlider("radius","圆角",40,"px",119);
+ Rule(207);
+ OverviewSlider("opacity","不透明度",100,"%",222);
+ Rule(310);
+ L(fields,"阴影",0,325,180,29,11,true);
+ string[] names={"关闭","轻柔","明显"};
+ for(int i=0;i<3;i++){
+ int value=i;
+ var choice=(Tile)B(fields,names[i],i*116,362,112,37,()=>{
+ if(I("depth")==value)return;
+ Put("depth",value);Redraw();
+ var selected=fields.Controls["depth"+value];if(selected!=null)selected.Focus();
+ });
+ choice.Name="depth"+i;choice.AccessibleName="阴影 · "+names[i];
+ choice.Selected=I("depth")==i;choice.Outline=true;
+ choice.BackColor=choice.Selected?Soft:Surface;choice.ForeColor=choice.Selected?Mint:TextInk;
+ }
+ Rule(420);
+ L(fields,"组件混搭",0,436,140,28,11,true);
+ var more=B(fields,"全部组件  ›",229,435,115,30,()=>SelectTab(MixerPage));
+ more.BackColor=Surface;more.ForeColor=Mint;
+ cursorY=475;ComponentRow(1);
+ }
+ void OverviewSlider(string key,string label,int ceiling,string unit,int y){
+ L(fields,label,0,y,180,29,11,true);
+ var value=ValueField(key,label,0,ceiling,249,y+34,62);
+ SliderTrack(value,y+34,key,0,231);
+ L(fields,unit,318,y+34,30,30,10);
+ }
+ void MoreActions(Control sender){
+ var menu=Choices(sender,false);
+ Action<Action> run=action=>{try{Gesture(action);}catch(Exception ex){MessageBox.Show(this,ex.Message,"轻笺");}};
+ menu.Items.Add("另存为主题…",null,(o,e)=>run(SaveAs));
+ menu.Items.Add("资源中心…",null,(o,e)=>run(()=>OpenResources(false)));
+ menu.Items.Add("内容版式…",null,(o,e)=>run(()=>OpenResources(true)));
+ menu.Closed+=(o,e)=>menu.Dispose();
+ menu.Show(sender,new Point(0,0),ToolStripDropDownDirection.AboveRight);
  }
  void NativeAction(int id){
  if(id==47&&MessageBox.Show(this,"更改轻笺的开机启动设置？","轻笺",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
@@ -603,14 +663,14 @@ class Studio:Form {
  void GlobalPage(){
  Map state;
  try{state=Fetch(39);}catch(Exception){Help("无法连接原便签，请关闭设置中心后重新打开。");return;}
- Help("以下操作独立生效。底部的应用和取消只针对本张便签的外观。");
+ Help("此页操作单独生效。底部按钮仅控制便签外观。");
  if(page==PreferencesPage){
  ActionRow("新建默认值和吸附","尺寸、置顶、Markdown、吸附",48);
  bool enabled=(bool)state["startup"];
  L(fields,"登录 Windows 时启动",0,cursorY,226,33,10,true);
  B(fields,enabled?"关闭启动":"开启启动",236,cursorY,98,33,()=>NativeAction(47));
  cursorY+=55;
- Help("默认主题请先在左侧搭配，再点底部「设为默认」。已有便签保持各自的外观。");
+ Help("调整外观后点「设为新建默认」，仅影响以后新建的便签。");
 
  }else if(page==ShortcutPage){
  ActionRow("快速记录",(string)state["capture"],40);
@@ -630,48 +690,69 @@ class Studio:Form {
  }
  void Build(){
  BackColor=Surface;ForeColor=TextInk;
- rail=Place(this,new Sheet{BackColor=Paper},0,0,161,600);
+ rail=Place(this,new Sheet{BackColor=Paper},0,0,176,600);
  string[] icons={"\uE8B9","\uEB9F","\uE8A1","\uE8D2","\uE943","","\uE73A","\uE713","\uE80A","\uE8FD","\uE8F1","\uE790","\uE713","\uE765","\uE74C"};
- int[] order={AppearancePage,8,0,MixerPage,1,9,2,3,4,6,7,PreferencesPage,ShortcutPage,DataPage};
- for(int i=0;i<Names.Length;i++){
- int k=i;int pos=Array.IndexOf(order,i);
- var btn=(Tile)B(rail,Names[i],8,9+Math.Max(0,pos)*38+(pos>=11?13:0),145,35,()=>SelectTab(k));
- btn.Icon=icons[i];btn.TextAlign=ContentAlignment.MiddleLeft;nav.Add(btn);btn.Visible=pos>=0;
+ int[] order={AppearancePage,3,2,4,6,8,0,MixerPage,1,9,7,PreferencesPage,ShortcutPage,DataPage};
+ string[] groups={"便签外观","个性化","应用"};
+ for(int n=0;n<3;n++){
+ int y=new[]{4,201,429}[n];
+ if(n!=0)Place(rail,new Panel{BackColor=Edge},17,y,142,1);
+ L(rail,groups[n],19,y+3,137,25,9,true).ForeColor=Muted;
  }
- Place(rail,new Panel{BackColor=Edge},14,431,132,1);
- Place(this,new Panel{BackColor=Edge},161,0,1,600);
- Place(this,new Panel{BackColor=Edge},561,0,1,600);
- undo=B(rail,"↶ 撤销",12,559,66,32,()=>Travel(false));redo=B(rail,"↷ 重做",81,559,66,32,()=>Travel(true));
- tip.SetToolTip(undo,"Ctrl+Z");tip.SetToolTip(redo,"Ctrl+Y");
- caption=L(this,"主题库",183,10,198,40,15,true);
- reset=B(this,"重置本组",444,14,98,33,ResetGroup);reset.BackColor=Surface;reset.ForeColor=Mint;
- source=Combo(this,183,61,225,new[]{"主题"},0,i=>{index=i;if(page==0||page==8)Rebuild();});
- use=B(this,"套用到本组",418,60,124,33,()=>{if(page==8||page==0||page==MixerPage||page==AppearancePage)ApplySet(themes[index]);else Mix(page,themes[index]);});
- fields=Place(this,new Sheet{AutoScroll=true,BackColor=Surface},183,106,372,483);
- var pane=Place(this,new Sheet{BackColor=Surface},562,0,462,600);
- L(pane,"实时预览",23,11,145,40,15,true);
- source.Prefix="来源   ";mode=Combo(pane,266,18,174,new[]{"当前便签","Markdown 示例","待办示例","标题层级示例"},0,i=>RefreshNote());
- stage=Place(pane,new Sheet(),22,64,418,415);stage.Paint+=DrawStage;
+ for(int i=0;i<Names.Length;i++){
+ int k=i,pos=Array.IndexOf(order,i);
+ int y=33+Math.Max(0,pos)*32+(pos>=5?38:0)+(pos>=11?36:0);
+ var btn=(Tile)B(rail,Names[i],10,y,156,31,()=>SelectTab(k));
+ btn.Icon=icons[i];btn.TextAlign=ContentAlignment.MiddleLeft;btn.AccessibleName=Names[i];
+ btn.TabIndex=pos<0?order.Length:pos;nav.Add(btn);btn.Visible=pos>=0;
+ }
+ Place(this,new Panel{BackColor=Edge},176,0,1,600);
+ Place(rail,new Panel{BackColor=Edge},17,562,142,1);
+ undo=B(rail,"撤销",9,566,78,30,()=>Travel(false));redo=B(rail,"重做",89,566,78,30,()=>Travel(true));
+ ((Tile)undo).Icon="\uE7A7";((Tile)redo).Icon="\uE7A6";
+ tip.SetToolTip(undo,"撤销  Ctrl+Z");tip.SetToolTip(redo,"重做  Ctrl+Y");
+ caption=L(this,"外观",204,13,211,40,17,true);
+ reset=B(this,"重置本组",438,18,109,30,ResetGroup);reset.BackColor=Surface;reset.ForeColor=Mint;
+ source=Combo(this,204,61,217,new[]{"主题"},0,i=>{index=i;if(page==0||page==8)Rebuild();});
+ use=B(this,"套用到本组",430,60,118,32,()=>{if(page==8||page==0||page==MixerPage)ApplySet(themes[index]);else Mix(page,themes[index]);});
+ fields=Place(this,new Sheet{AutoScroll=true,BackColor=Surface},204,106,370,483);
+ var pane=Place(this,new Sheet{BackColor=PreviewTone},578,17,428,566);
+ pane.Paint+=(o,e)=>{
+ var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+ g.Clear(Surface);
+ using(var shape=Round(new RectangleF(0,0,pane.Width-1,pane.Height-1),D(12)))
+ using(var fill=new SolidBrush(PreviewTone))g.FillPath(fill,shape);
+ };
+ L(pane,"实时预览",20,12,161,40,13,true);
+ source.Prefix="来源   ";mode=Combo(pane,231,17,177,new[]{"当前便签","Markdown 示例","待办示例","标题层级示例"},0,i=>RefreshNote());
+ mode.AccessibleName="预览内容";source.AccessibleName="借用主题";
+ stage=Place(pane,new Sheet{BackColor=PreviewTone},8,56,412,403);stage.Paint+=DrawStage;
  picture=Place(stage,new PreviewSurface(),0,0,326,338);
  picture.MouseDown+=DragStart;picture.MouseMove+=DragMove;picture.MouseUp+=(a,b)=>DragEnd();picture.MouseCaptureChanged+=(a,b)=>{if(!picture.Capture)DragEnd();};picture.MouseClick+=Pick;picture.Paint+=Outline;
- B(pane,"预览底图",88,490,110,32,()=>{backdrop=(backdrop+1)%3;stage.Invalidate(true);});
- B(pane,"−",212,490,40,32,()=>SetZoom(zoom-10));
- zoomText=B(pane,"100%",254,490,78,32,()=>SetZoom(100));B(pane,"＋",334,490,40,32,()=>SetZoom(zoom+10));SetZoom(zoom);
- status=L(pane,"",23,541,278,34,9);repair=B(pane,"调整对比度",315,541,124,34,Repair);repair.Visible=false;
+ var scene=B(pane,"预览底图",61,466,106,32,()=>{backdrop=(backdrop+1)%3;stage.Invalidate(true);});
+ scene.BackColor=Surface;
+ var minus=B(pane,"−",180,466,40,32,()=>SetZoom(zoom-10));
+ zoomText=B(pane,"100%",222,466,82,32,()=>SetZoom(100));
+ var plus=B(pane,"＋",306,466,40,32,()=>SetZoom(zoom+10));SetZoom(requestedZoom);
+ minus.AccessibleName="缩小预览";plus.AccessibleName="放大预览";zoomText.AccessibleName="还原预览大小";
+ minus.BackColor=plus.BackColor=zoomText.BackColor=Surface;
+ status=L(pane,"",19,513,266,32,9);
+ repair=B(pane,"调整对比度",288,513,122,32,Repair);
+ repair.BackColor=Surface;repair.ForeColor=Mint;repair.Visible=false;
  Place(this,new Panel{BackColor=Edge},0,600,1024,1);
- B(this,"另存为主题",16,614,127,36,SaveAs);
- B(this,"资源中心…",270,614,112,36,()=>OpenResources(false));
- B(this,"内容版式…",389,614,112,36,()=>OpenResources(true));
- tip.SetToolTip(B(this,"设为默认",152,614,109,36,()=>{Write(Path.Combine(root,"..","default.json"),current,true);status.Text="已设为新便签默认样式";}),"仅影响新建便签");
- changeCount=L(this,"",548,614,197,36,9);changeCount.TextAlign=ContentAlignment.MiddleRight;
- B(this,"取消",764,614,92,36,Close);
- apply=B(this,"应用到此便签",867,613,141,38,ApplyNow,true);
+ Tile more=null;more=(Tile)B(this,"更多操作",16,615,121,35,()=>MoreActions(more));
+ more.Icon="\uE712";more.BackColor=Surface;
+ tip.SetToolTip(more,"另存为主题、资源中心和内容版式");
+ changeCount=L(this,"",158,614,355,36,9);
+ var def=(Tile)B(this,"设为新建默认",609,614,139,36,()=>{Write(Path.Combine(root,"..","default.json"),current,true);status.Text="已设为新便签默认样式";});
+ tip.SetToolTip(def,"仅影响以后新建的便签");
+ var cancel=(Tile)B(this,"取消",761,614,92,36,Close);
+ cancel.Outline=def.Outline=true;cancel.BackColor=def.BackColor=Surface;
+ apply=B(this,"应用到此便签",866,613,140,38,ApplyNow,true);
  foreach(Control child in Controls)child.Top+=D(HeaderHeight);
  FrameControls();
  Counts();
  }
-
-
  const int MixerPage=10,AppearancePage=11,PreferencesPage=12,ShortcutPage=13,DataPage=14;
  static readonly string[] Names={"主题库","背景","标题栏","正文","Markdown","行内样式","待办","工具栏","样式库","布局装饰","组件混搭","外观","全局设置","快捷键","数据管理"};
  static readonly string[] Keys={"","kind bg end opacity veil angle fit image depth edge line radius pad","bar decoration align divider bar_bg title_ink title_face title_size title_bold title_italic accent","face size ink bold italic gap paragraph shadow density","heading_size heading_color heading_bold","strong em highlight quote quote_bg code code_bg code_face code_radius quote_line","check_shape check_color done_ink done_strike progress progress_color progress_width","tools tool_ink reverse","","layout shape fastener cover cover_height sticker sticker_file sticker_angle sticker_size sticker_x sticker_y sticker_alpha"};
@@ -703,9 +784,9 @@ class Studio:Form {
  var b=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
  var data=b.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,b.PixelFormat);
  var pixels=new byte[w*h*4];view.ReadArray(12,pixels,0,pixels.Length);Marshal.Copy(pixels,0,data.Scan0,pixels.Length);b.UnlockBits(data);
- ReadZones(12+w*h*4);var old=picture.Image;picture.Image=b;if(old!=null)old.Dispose();SetZoom(zoom);picture.Invalidate();
+ ReadZones(12+w*h*4);var old=picture.Image;picture.Image=b;if(old!=null)old.Dispose();SetZoom(requestedZoom);picture.Invalidate();
  bool low=Low(I("ink"))||Low(I("title_ink"))||Low(I("strong"))||Enumerable.Range(0,6).Any(i=>Low(I("heading_color:"+i))); repair.Visible=low;
- bool failed=view.ReadInt32(8)==0;status.Text=failed?"图片无法读取，请检查素材路径":low?"文字与背景颜色接近":stale?"预览中 · 尚未应用":"当前便签的样式";status.ForeColor=failed||low?Hex(night?0xffc587:0x914509):Muted;
+ bool failed=view.ReadInt32(8)==0;status.Text=failed?"图片无法读取，请检查素材路径":low?"文字与背景颜色接近":stale?"预览中 · 尚未应用":"点击预览可定位对应设置";status.ForeColor=failed||low?Hex(night?0xffc587:0x914509):Muted;
  }catch(Exception ex){status.Text=ex.Message;}
  }
  double Light(int c){
@@ -742,7 +823,7 @@ class Studio:Form {
  c.SetBounds(D(x),D(y),D(w),D(h));parent.Controls.Add(c);return c;
  }
  Label L(Control a,string text,int x,int y,int w,int h,int size=10,bool bold=false){
- return Place(a,new Label{Text=text,ForeColor=bold?TextInk:Muted,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font.FontFamily,size*fontScale,bold?FontStyle.Bold:FontStyle.Regular),AutoEllipsis=true},x,y,w,h);}
+ return Place(a,new DialogLabel{Text=text,ForeColor=bold?TextInk:Muted,TextAlign=ContentAlignment.MiddleLeft,Font=new Font(Font.FontFamily,size*fontScale,bold?FontStyle.Bold:FontStyle.Regular),AutoEllipsis=true},x,y,w,h);}
  Button B(Control parent,string text,int x,int y,int w,int height,Action click,bool primary=false){
  var b=Place(parent,new Tile{Text=text,FlatStyle=FlatStyle.Flat,BackColor=primary?Accent:Paper,ForeColor=primary?Color.White:TextInk,Cursor=Cursors.Hand},x,y,w,height);
  b.FlatAppearance.BorderSize=0;b.Click+=(a,e)=>{try{Gesture(click);}catch(Exception ex){MessageBox.Show(this,ex.Message,"轻笺");}};return b;
@@ -896,9 +977,6 @@ class Studio:Form {
  pin.AccessibleName=(on?"解锁":"锁定")+name;
  tip.SetToolTip(pin,on?"解锁"+name:"换整套时保留"+name);
  choice.Enabled=!on;
- }
- void QuickMix(){
- foreach(int group in MixGroups.Take(3))ComponentRow(group);
  }
  // Stable interchange identifiers, independent of the localized page names.
  static readonly string[] PartNames={"background","title","typography","frame","shadow","decoration","headings","inline","todo","toolbar"};
@@ -1066,34 +1144,39 @@ class Studio:Form {
  }
  // Dragging a percentage previews the numeric value. Commit only once on
  // release so a single Ctrl+Z restores the starting value.
- void PercentTrack(NumericUpDown n,int y,string key){
- var track=Place(fields,new Sheet{BackColor=Surface,Cursor=Cursors.Hand,Name=key+"Track"},128,y,118,30);
+ void SliderTrack(NumericUpDown n,int y,string key,int x0,int width){
+ var track=Place(fields,new Sheet{BackColor=Surface,Cursor=Cursors.Hand,Name=key+"Track"},x0,y,width,30);
  int inset=D(10),length=Math.Max(1,track.Width-2*inset);
  bool drag=false;
- Action<int> move=x=>{n.Value=Math.Max(0,Math.Min(100,Math.Round((x-inset)*100m/length)));};
+ Action<int> move=x=>{n.Value=Math.Max(n.Minimum,Math.Min(n.Maximum,n.Minimum+Math.Round((x-inset)*(n.Maximum-n.Minimum)/length)));};
  track.MouseDown+=(o,e)=>{if(e.Button!=MouseButtons.Left)return;n.Focus();drag=true;track.Capture=true;move(e.X);};
  track.MouseMove+=(o,e)=>{if(drag)move(e.X);};
  track.MouseUp+=(o,e)=>{if(drag&&e.Button==MouseButtons.Left){move(e.X);track.Capture=false;}};
  track.MouseCaptureChanged+=(o,e)=>{
  if(!drag||track.Capture)return;
- drag=false;if(!n.IsDisposed&&!busy&&I(key)!=(int)n.Value)Put(key,(int)n.Value);
+ drag=false;if(!n.IsDisposed&&!busy)Changed();
  };
- n.ValueChanged+=(o,e)=>{track.Invalidate();if(!drag)Put(key,(int)n.Value);};
+ n.ValueChanged+=(o,e)=>{
+ track.Invalidate();
+ if(!drag){Put(key,(int)n.Value);return;}
+ // Sample the current value at preview speed, then record one undo step on release.
+ current[key]=(int)n.Value;
+ if(!timer.Enabled)timer.Start();
+ };
  track.Paint+=(o,e)=>{
  var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
- float u=track.Height/30f,yc=track.Height/2f,x=inset+(float)n.Value*length/100f;
- using(var edge=new Pen(Edge,4*u))g.DrawLine(edge,inset,yc,inset+length,yc);
- using(var fill=new Pen(Mint,4*u))g.DrawLine(fill,inset,yc,x,yc);
- using(var ring=new Pen(Mint,(drag?2.5f:2)*u))
+ float u=track.Height/30f,yc=track.Height/2f,x=inset+(float)((n.Value-n.Minimum)/(n.Maximum-n.Minimum))*length;
+ using(var edge=new Pen(Edge,4*u)){edge.StartCap=edge.EndCap=LineCap.Round;g.DrawLine(edge,inset,yc,inset+length,yc);}
+ if(x>inset)using(var fill=new Pen(Mint,4*u)){fill.StartCap=LineCap.Round;g.DrawLine(fill,inset,yc,x,yc);}
+ if(drag||n.ContainsFocus)using(var halo=new SolidBrush(Soft))g.FillEllipse(halo,x-10*u,yc-10*u,20*u,20*u);
+ using(var ring=new Pen(Mint,(drag?2f:1.5f)*u))
  using(var face=new SolidBrush(Surface)){
  g.FillEllipse(face,x-7*u,yc-7*u,14*u,14*u);g.DrawEllipse(ring,x-7*u,yc-7*u,14*u,14*u);
  }
  };
+ n.Enter+=(o,e)=>track.Invalidate();n.Leave+=(o,e)=>track.Invalidate();
  }
- void Number(string key,string label,int min,int max){
- int y=Row(label,key);
- bool percent=min==0&&max==100;
- int left=percent?250:162,width=percent?50:66;
+ NumericUpDown ValueField(string key,string label,int min,int max,int left,int y,int width){
  var frame=Place(fields,new Sheet{BackColor=Surface},left,y,width,30);
  var holder=Place(frame,new Sheet{BackColor=Surface},5,4,width-10,22);
  var n=Place(holder,new NumericUpDown{AccessibleName=label,ForeColor=TextInk,BackColor=Surface,
@@ -1107,8 +1190,15 @@ class Studio:Form {
  using(var outline=Round(new RectangleF(1,1,frame.Width-2,frame.Height-2),D(6)))
  using(var pen=new Pen(frame.ContainsFocus?Mint:Edge,frame.ContainsFocus?1.5f*scale:scale))e.Graphics.DrawPath(pen,outline);
  };
+ n.Name=key+"Value";return n;
+ }
+ void Number(string key,string label,int min,int max){
+ int y=Row(label,key);
+ bool percent=min==0&&max==100;
+ int left=percent?250:162,width=percent?50:66;
+ var n=ValueField(key,label,min,max,left,y,width);
  if(percent){
- PercentTrack(n,y,key);
+ SliderTrack(n,y,key,128,118);
  L(fields,"%",302,y,25,30,9);
  return;
  }
@@ -1138,7 +1228,7 @@ class Studio:Form {
  bool selected=(e.State&DrawItemState.Selected)!=0;
  using(var b=new SolidBrush(selected?Soft:Paper))e.Graphics.FillRectangle(b,e.Bounds);
  var r=e.Bounds;r.Inflate(-D(6),0);
- TextRenderer.DrawText(e.Graphics,c.Items[e.Index].ToString(),c.Font,r,selected?Mint:TextInk,
+ DialogText.Draw(e.Graphics,c.Items[e.Index].ToString(),c.Font,r,selected?Mint:TextInk,
  TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);
  };
  var arrow=(Tile)B(fields,"",291,y,32,30,()=>{c.Focus();c.DroppedDown=true;});
@@ -1155,13 +1245,13 @@ class Studio:Form {
  void Rebuild(){
  busy=true;fields.SuspendLayout();fields.AutoScrollPosition=Point.Empty;while(fields.Controls.Count>0)fields.Controls[0].Dispose();
  cursorY=2;caption.Text=page==5?"Markdown":Names[page];
- bool global=page>=PreferencesPage;
- source.Visible=use.Visible=reset.Visible=!global;
- fields.Top=D(HeaderHeight+(global?62:106));
- fields.Height=D(global?527:483);
+ bool global=page>=PreferencesPage,overview=page==AppearancePage;
+ source.Visible=use.Visible=!global&&!overview;reset.Visible=!global;
+ fields.Top=D(HeaderHeight+(global||overview?62:106));
+ fields.Height=D(global||overview?527:483);
  reset.Text=page==4&&section>=0?"重置 H"+(level+1):(page==0||page>=8&&page!=9)?"恢复原样":"重置本组";
  use.Text=(page==0||page>=8&&page!=9)?"整套试用":page==4?"借用标题组":page==5?"借用行内组":"借用本组";
- for(int i=0;i<nav.Count;i++){bool active=i==(page==5?4:page);((Tile)nav[i]).Selected=active;nav[i].BackColor=active?Accent:Paper;nav[i].ForeColor=active?Color.White:TextInk;}
+ for(int i=0;i<nav.Count;i++){bool active=i==(page==5?4:page);((Tile)nav[i]).Selected=active;nav[i].BackColor=active?Soft:Paper;nav[i].ForeColor=active?Mint:TextInk;}
  switch(page){
  case MixerPage:MixPage();break;
  case AppearancePage:Overview();break;
@@ -1462,7 +1552,7 @@ class Studio:Form {
  if(!Selected)return;
  var check=new Rectangle(Width-owner.Px(32),owner.Px(9),owner.Px(22),owner.Px(22));
  using(var brush=new SolidBrush(owner.Purple))g.FillEllipse(brush,check);
- TextRenderer.DrawText(g,"✓",Font,check,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+ DialogText.Draw(g,"✓",Font,check,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
  }
  void PaintTheme(Graphics g,RectangleF r,float u){
  var t=card.Data;int kind=(int)t["kind"];

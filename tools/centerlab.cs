@@ -12,6 +12,33 @@
  }
  if(picture.Image==null)throw new Exception(status.Text);
  }
+ SelectTab(AppearancePage);
+ if(source.Visible||use.Visible||!reset.Visible||nav.Count(c=>c.Visible)!=14)throw new Exception("overview navigation");
+ var startStyle=json.Serialize(current);
+ int nextDepth=(I("depth")+1)%3;
+ ((Tile)fields.Controls["depth"+nextDepth]).PerformClick();
+ if(I("depth")!=nextDepth||!stale)throw new Exception("shadow control");
+ Travel(false);
+ if(json.Serialize(current)!=startStyle)throw new Exception("shadow undo");
+ var radius=(NumericUpDown)fields.Controls.Find("radiusValue",true).Single();
+ radius.Value=I("radius")==40?1:40;
+ if(I("radius")!=radius.Value||!stale)throw new Exception("radius control");
+ Travel(false);
+ var track=fields.Controls["radiusTrack"];
+ int historyBefore=past.Count;
+ int sliderY=track.Height/2;
+ foreach(int msg in new[]{513,512,512,514}){
+ int x=msg==513?D(18):msg==514?track.Width-D(14):track.Width/2;
+ SendMessage(track.Handle,msg,(IntPtr)(msg==514?0:1),(IntPtr)(x+sliderY*65536));
+ }
+ if(past.Count!=historyBefore+1||I("radius")<36)throw new Exception("slider drag history");
+ Travel(false);
+ if(json.Serialize(current)!=startStyle)throw new Exception("slider drag undo");
+ var color=fields.Controls.OfType<Tile>().First(c=>c.Dot&&!c.Selected);
+ color.PerformClick();
+ if(I("kind")!=0||I("bg")!=color.Swatch)throw new Exception("paper control");
+ Travel(false);
+ if(json.Serialize(current)!=startStyle||stale)throw new Exception("paper undo");
  // QA redirects the export picker to the isolated notes directory.
  NativeAction(45);
  string exported=Path.Combine(DataRoot(),"notes.leafnotes");
@@ -53,7 +80,15 @@
  FitMonitor(large,(int)Math.Round(96*originalScale));
  Travel(false);
  if(previous!=json.Serialize(current))throw new Exception("DPI undo");
+ if(originalScale>=1.24f&&zoom!=100)throw new Exception("preview zoom not restored");
  ChangeLook();
+ if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")=="1"){
+ foreach(int k in new[]{11,10,3,12}) {
+ SelectTab(k);RefreshNote();PerformLayout();Refresh();
+ using(var image=new Bitmap(Width,Height)){
+ DrawToBitmap(image,new Rectangle(0,0,Width,Height));
+ image.Save(Path.Combine(DataRoot(),"studio-dark"+k+".png"),System.Drawing.Imaging.ImageFormat.Png);}
+ }}
  SelectTab(10);
  var savedPart=Path.Combine(DataRoot(),"qa.leafpart");
  var baseline=Clone(current);
