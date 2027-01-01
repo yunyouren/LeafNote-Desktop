@@ -11,11 +11,24 @@ $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/build"
 pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 ```
 
-核对源码清单与 Git 文件列表、程序架构、签名状态和二进制中的本机路径。发布时将三个 ZIP 分别命名为 `LeafNote-版本-windows-x64.zip`、`LeafNote-版本-creator.zip` 和 `LeafNote-版本-source.zip`，按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。下载发布附件后重新校验三个包。
+verify.ps1 会执行 Release 测试、创作工具及预览、便携版构建、smoke、editorlab、previewlab 和 desktoplab。全部通过后才会打包。核对源码清单与 Git 文件列表、程序架构、签名状态和二进制中的本机路径。发布时将三个 ZIP 分别命名为 `LeafNote-版本-windows-x64.zip`、`LeafNote-版本-creator.zip` 和 `LeafNote-版本-source.zip`，按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。下载发布附件后重新校验三个包。
 
 ## 固定界面样例
 
 在仓库根目录运行 `pwsh -NoProfile -File tools/qa.ps1 -Mode showcase`。输出在日志开头的 QA 目录下的 screens。只采集隔离测试窗口的绘制缓冲和控件，不采集桌面。以同一显示器缩放运行基线和候选版，核对阅读、编辑、管理中心、工作区与设置中心，单独复核焦点和系统合成。性能口径及历史基准见 [改进计划](docs/ai/PLAN.md)。
+
+## 原生窗口与系统对话框
+
+在已登录的 Windows 桌面中运行以下两项。使用 Python 标准库与系统 API 创建独立的非输入桌面，保留焦点、窗体区域、文件选择器和真实冲突按钮。每次测试重新编译带唯一类名、互斥体和数据目录的副本。测试目录必须在本地盘。
+
+```powershell
+pwsh -NoProfile -File tools/qa.ps1 -Mode desktoplab
+pwsh -NoProfile -File tools/qa.ps1 -Mode previewlab
+```
+
+- desktoplab 验证主程序和设置进程、系统选择器关联、另存与取消、读写冲突和退出阻止、文件占用与只读、跨屏移动、原生撤销和旧便签回读。使用窗口消息和仅作用于测试线程的组合键状态。前 30 次进出编辑让输入服务完成初始化，此后检查 50 次切换的 GDI 与 USER 对象数。每次退出编辑还应销毁对应的外框窗口。
+- previewlab 检查分栏刷新区域、前后帧、滚动、选区和小窗收起。窗口在私有桌面内正常显示。带形状裁剪的窗口完全停放在屏幕外时，Windows 可能丢弃更新区，不能据此认定真实界面没有刷新。
+- 每个模式均须检查命令退出状态。中文组词消息、程序化跨屏和五档模拟缩放不能替代真人候选窗、手动拖拽或不同物理缩放的显示器。
 
 ## 工程结构与模块边界
 
@@ -38,7 +51,7 @@ pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 
 在源码根目录运行 `pwsh -NoProfile -File tools/qa.ps1 -Mode smoke`。测试使用隔离合成项目目录，不访问用户真实文件。检查文件夹发现 TODO、DONE、README，标签切换与阅读位置，Ctrl+Tab，目录变化，外部替换，移走与恢复，隐藏后刷新，重启回读，关闭标签和共享导出脱敏。关联文件默认以阅读态打开，进入编辑后，完成编辑、切换标签和正常退出都可能触发写回。外部修改必须先处理合并、覆盖或取消。另存为输出副本，仍保持原关联。
 
-文件限制为本地盘符路径、UTF-8、512 KiB 以内，每张便签最多 32 个文件。文件变化使用父目录通知并以 750 毫秒定时器兜底。共享导出清空关联信息，避免把本机绝对路径带到其他设备。
+文件限制为本地盘符路径、UTF-8、512 KiB 以内，每张便签最多 32 个文件。展开的阅读窗口每 750 毫秒检查父目录通知，涵盖改名、大小、写入时间和只读属性。没有可用通知或上次读取失败时，约每 6 秒重试。进入编辑后暂停自动载入，保留草稿。共享导出清空关联信息，避免把本机绝对路径带到其他设备。
 
 ## 工作区个性化回归
 

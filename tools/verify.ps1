@@ -12,7 +12,9 @@ try {
     python -X utf8 -B tools/previews.py
     if($LASTEXITCODE){throw 'Preview tests failed'}
     & ./build.ps1
-    & ./tools/qa.ps1 smoke
+    foreach($mode in 'smoke','editorlab','previewlab','desktoplab'){
+        & ./tools/qa.ps1 -Mode $mode
+    }
     python -X utf8 -B tools/package.py $out
     if($LASTEXITCODE){throw 'Packaging failed'}
 } finally { Pop-Location }

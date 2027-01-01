@@ -1,4 +1,4 @@
-param([ValidateSet('smoke','showcase','perf','soak','windowperf','saving','renderlab','editorlab','previewlab','centerperf')]$Mode='smoke',
+param([ValidateSet('smoke','showcase','desktoplab','perf','soak','windowperf','saving','renderlab','editorlab','previewlab','centerperf')]$Mode='smoke',
       [ValidateRange(1,86400)][int]$Seconds=60,
       [ValidateSet('gdi','dw','dw2')][string]$Engine='gdi',
       [ValidateSet('photo','solid','mixed')][string]$SoakStyle='mixed',
@@ -28,13 +28,17 @@ Copy-Item "$src/$layouts" "$run/$layouts" -Recurse
 Edit-Stage src/platform/windows.rs 'LeafNote.Desktop.2' $class
 Edit-Stage src/app.rs 'LeafNote.Main.2' $class
 Edit-Stage src/popup.rs 'LeafNote.Popover.6' "$class.Pop"
+Edit-Stage Studio.cs 'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)' 'Environment.GetEnvironmentVariable("LEAF_QA_ROOT")'
+Edit-Stage src/main.rs 'fn main() {' ('fn main() { if std::env::var("LEAF_QA").as_deref()!=Ok("'+$id+'"){return;}')
+if($Mode -in 'desktoplab','previewlab'){
+    . "$PSScriptRoot/desktop-stage.ps1"
+}else{
+# The remaining modes park all test windows outside the virtual screen.
 Edit-Stage src/platform/windows.rs 'ShowWindow(h, SW_SHOW);' 'ShowWindow(h, SW_SHOWNOACTIVATE);'
 Edit-Stage src/platform/windows.rs '        SetForegroundWindow(h);' '        let _=h;'
-Edit-Stage src/main.rs 'fn main() {' ('fn main() { if std::env::var("LEAF_QA").as_deref()!=Ok("'+$id+'"){return;}')
 Edit-Stage src/platform/windows.rs '30..=38|140' '30..=38|140|143|150|170..=174|400..=445|47'
 Edit-Stage src/platform/windows.rs 'STUDIO => return exchange' 'WM_APP if w==500=>{popup::layouts(h);return 0;} STUDIO => return exchange'
 Edit-Stage src/platform/windows.rs 'WM_APP if matches!(w, 1 | 4 | 5 | 7)' 'WM_APP if w==510=>return handles().last().copied().unwrap_or(nil()) as isize, WM_APP if w==502=>return PENDING.get() as isize, WM_APP if w==501=>return handles().len() as isize, WM_APP if matches!(w, 1 | 4 | 5 | 7)'
-Edit-Stage Studio.cs 'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)' 'Environment.GetEnvironmentVariable("LEAF_QA_ROOT")'
 Edit-Stage src/app.rs 'if migrate {' 'std::fs::write(PathBuf::from(std::env::var_os("LEAF_QA_ROOT").unwrap()).join(format!("ready-{}",std::process::id())),b"ok").unwrap();if migrate {'
 if($Mode -in 'soak','renderlab'){
     Edit-Stage src/platform/windows.rs 'WM_APP if w==510' 'WM_APP if w>=600 && w<650=>return handles().get(w-600).copied().unwrap_or(nil()) as isize, WM_APP if w==510'
@@ -220,15 +224,16 @@ Edit-Stage src/theme/editor.rs 'SetFocus(e);' 'let _=e;'
 Edit-Stage src/theme/editor.rs 'SetForegroundWindow(h);' 'let _=h;'
 Edit-Stage src/theme/editor.rs 'SetFocus(t);' 'let _=t;'
 
-if($Mode -in 'editorlab','previewlab'){
+if($Mode -eq 'editorlab'){
     Edit-Stage src/theme.rs 'impl ResizeImage {' 'impl ResizeImage {pub fn bytes(&self)->usize{self.pixels.len()*4}'
     Copy-Item "$PSScriptRoot/text-lab/editor.rs" "$run/src/theme/editorlab.rs"
     Edit-Stage src/theme.rs 'let blend = BLENDFUNCTION {' 'editorlab::reading(w,ht,p);let blend = BLENDFUNCTION {'
     Edit-Stage src/theme.rs 'mod layers;' 'mod layers;pub(crate) mod editorlab;'
-    Edit-Stage src/platform/windows.rs 'WM_APP if w==500' 'WM_APP if w==516=>return input::finish_key(h,with(h,|v|v.edit),l==1,l==2,if l==3 {1<<30} else {0}) as isize, WM_APP if w==515=>return theme::editorlab::preview_check(h), WM_APP if w==514=>return theme::editorlab::visual_matrix(h), WM_APP if w==513=>return with(h,|v|v.source.as_ref().map_or(0,|s|s.bytes() as isize)), WM_APP if w==512=>return theme::editorlab::geometry(h), WM_APP if w==511=>return theme::editorlab::transition(h), WM_APP if w==508=>return input::composing(with(h, |v| v.edit)) as isize, WM_APP if w==509=>return theme::editorlab::scale(h,l as i32), WM_APP if w==507=>return theme::editorlab::capture(h), WM_APP if w==500'
+    Edit-Stage src/platform/windows.rs 'WM_APP if w==500' 'WM_APP if w==516=>return input::finish_key(h,with(h,|v|v.edit),l==1,l==2,if l==3 {1<<30} else {0}) as isize, WM_APP if w==514=>return theme::editorlab::visual_matrix(h), WM_APP if w==513=>return with(h,|v|v.source.as_ref().map_or(0,|s|s.bytes() as isize)), WM_APP if w==512=>return theme::editorlab::geometry(h), WM_APP if w==511=>return theme::editorlab::transition(h), WM_APP if w==508=>return input::composing(with(h, |v| v.edit)) as isize, WM_APP if w==509=>return theme::editorlab::scale(h,l as i32), WM_APP if w==507=>return theme::editorlab::capture(h), WM_APP if w==500'
 }
 if($Mode -eq 'renderlab' -or $Engine -ne 'gdi'){
     . "$PSScriptRoot/text-lab/stage.ps1"
+}
 }
 $target=Join-Path (Split-Path $run) "cache-$Mode-$Engine"
 cargo build --manifest-path "$run/Cargo.toml" --release --locked --target-dir $target
@@ -238,7 +243,9 @@ if($Mode -ne 'soak'){
     & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /optimize+ /r:System.Web.Extensions.dll /r:System.IO.Compression.dll "/resource:$src\gallery.json,gallery.json" "/out:$run\外观设置.exe" "$run\Studio.cs" "$run\GlobalSettings.cs"
     if($LASTEXITCODE){throw 'QA Studio build failed'}
 }
-if($Mode -eq 'soak'){
+if($Mode -eq 'desktoplab'){
+    python -B -X utf8 "$PSScriptRoot/desktoplab.py" $run $id
+}elseif($Mode -eq 'soak'){
     if($NoteCount.Count -gt 1){
         ConvertTo-Json -InputObject $NoteCount | Set-Content "$run/soak-matrix.json"
     }

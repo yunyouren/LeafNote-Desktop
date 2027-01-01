@@ -72,6 +72,8 @@ tools/soak-summary.py
 tools/windowperf.ps1
 tools/previews.py
 tools/qa.ps1
+tools/desktoplab.py
+tools/desktop-stage.ps1
 tools/smoke.ps1
 tools/linked-checks.ps1
 tools/centerlab.cs

@@ -9,8 +9,8 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
-    MoveFileExW, ReplaceFileW, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
-    FILE_NOTIFY_CHANGE_SIZE, MOVEFILE_WRITE_THROUGH,
+    MoveFileExW, ReplaceFileW, FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_FILE_NAME,
+    FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, MOVEFILE_WRITE_THROUGH,
 };
 
 pub const TIMER: usize = 76;
@@ -116,7 +116,10 @@ impl Watch {
         let h = FindFirstChangeNotificationW(
             wide(parent).as_ptr(),
             0,
-            FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
+            FILE_NOTIFY_CHANGE_ATTRIBUTES
+                | FILE_NOTIFY_CHANGE_FILE_NAME
+                | FILE_NOTIFY_CHANGE_LAST_WRITE
+                | FILE_NOTIFY_CHANGE_SIZE,
         );
         if h == INVALID_HANDLE_VALUE || h.is_null() {
             None
