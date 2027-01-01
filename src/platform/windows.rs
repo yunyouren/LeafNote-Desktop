@@ -320,6 +320,20 @@ pub(crate) unsafe fn advanced(h: HWND) {
 }
 pub(crate) unsafe fn action(h: HWND, id: i32) {
     let _scale = display::window(h);
+    if h != HOST.get() && files::busy(h) {
+        return;
+    }
+    if h != HOST.get() && files::editing(h) {
+        if matches!(id,47|140|38|161..=163|400..=445) {
+            return;
+        }
+        if !matches!(id, 1 | 2 | 4..=7) {
+            edit(h, false);
+            if files::editing(h) {
+                return;
+            }
+        }
+    }
     match id {
         1 => add(None),
         2 => {
@@ -592,7 +606,7 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                         y: (l >> 16) as i16 as i32,
                     };
                     ScreenToClient(h, &mut point);
-                    if point.y >= header(h) && point.y < header(h) + px(31) {
+                    if point.y >= header(h) && point.y < header(h) + px(files::STRIP) {
                         files::cycle(h, up);
                         return 0;
                     }
@@ -669,7 +683,11 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                 return with(h, |v| v.brush) as isize;
             }
             WM_COMMAND if w >> 16 == 0x300 && l as HWND == with(h, |v| v.edit) => {
-                dirty();
+                if files::editing(h) {
+                    files::changed(h);
+                } else {
+                    dirty();
+                }
                 editor::invalidate_preview(h);
                 return 0;
             }
@@ -746,6 +764,10 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                 action(h, if pt.x <= px(31) { 3 } else { 47 });
                 return 0;
             }
+            WM_CONTEXTMENU if files::editing(h) => {
+                menu(h);
+                return 0;
+            }
             WM_NCRBUTTONUP | WM_RBUTTONUP => {
                 if msg == WM_RBUTTONUP && !files::active(h) {
                     panels::focus(h, l as i16 as i32, (l >> 16) as i16 as i32);
@@ -782,7 +804,9 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
             }
             WM_CLOSE => {
                 edit(h, false);
-                ShowWindow(h, SW_HIDE);
+                if !files::editing(h) {
+                    ShowWindow(h, SW_HIDE);
+                }
                 return 0;
             }
             WM_QUERYENDSESSION => return save_before_exit() as isize,

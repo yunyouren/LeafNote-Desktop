@@ -60,6 +60,11 @@ if($Mode -in 'smoke','showcase'){
     Edit-Stage Studio.cs 'class Studio:Form {' 'class Studio:Form { protected override bool ShowWithoutActivation{get{return true;}}'
     Edit-Stage Studio.cs ' Disposed+=(a,b)=>{if(picture.Image' ((Get-Content "$PSScriptRoot/centerlab.cs" -Raw) + ' Disposed+=(a,b)=>{if(picture.Image')
     Edit-Stage Studio.cs 'MessageBox.Show(ex.Message,"轻笺 · 设置中心");' 'File.WriteAllText(Path.Combine(DataRoot(),"center-error"),ex.ToString());'
+    # Only in the isolated copy. Real system pickers and decisions are exercised
+    # on a separate desktop, while smoke supplies deterministic answers.
+    Edit-Stage src/theme/files/decision.rs 'let data = template(name(path), conflict);' 'if std::env::var_os("LEAF_QA").is_some(){let answer=fs::read_to_string(crate::path().with_file_name("decision")).unwrap_or_default();return match answer.trim(){"merge"=>MERGE,"overwrite"=>REPLACE,"discard"=>DISCARD,"changed-again"=>{fs::write(path,"第二次外部更新").unwrap();REPLACE},_=>IDCANCEL};} let data=template(name(path),conflict);'
+    Edit-Stage src/theme/files.rs 'let Some(path) = super::pick_file(' 'let Some(path) = Some(crate::path().with_file_name("copy.md")).or_else(||super::pick_file('
+    Edit-Stage src/theme/files.rs '            w!("md"),' '            w!("md"),)'
     # Simulate registration without reserving system keys in unattended tests.
     Edit-Stage src/hotkeys.rs 'RegisterHotKey, UnregisterHotKey,' ''
     Add-Content "$run/src/hotkeys.rs" -Value '#[allow(non_snake_case)] fn RegisterHotKey(_:HWND,_:i32,_:u32,key:u32)->i32{(key!=88)as i32} #[allow(non_snake_case)] fn UnregisterHotKey(_:HWND,_:i32)->i32{1} pub unsafe fn check(h: HWND)->bool {let k=Key::parse("Ctrl+Alt+N").unwrap();change(h,0,k).is_ok() && change(h,1,k).is_err() && change(h,0,Key::parse("Ctrl+Alt+X").unwrap()).is_err() && hint(0)=="Ctrl+Alt+N" && change(h,1,Key::parse("Ctrl+Alt+H").unwrap()).is_ok() && change(h,2,Key::parse("Ctrl+Alt+F").unwrap()).is_ok() && change(h,3,Key::parse("Ctrl+Alt+G").unwrap()).is_ok()}'
@@ -90,7 +95,7 @@ pub unsafe fn workspace_test(op:isize)->isize {
             return p.h as isize;
         }
         100..=149=>return a.get((op-100) as usize).copied().unwrap_or(nil()) as isize,
-        230..=241=>{
+        230..=249=>{
             let h=a[0];
             let _scale=display::window(h);
             let dir=path().with_file_name("项目");
@@ -113,6 +118,14 @@ pub unsafe fn workspace_test(op:isize)->isize {
                     theme::edit(h,false);
                     return (!files::editing(h) && contents(with(h,|v|v.edit))=="原便签" && snapshot()[0].text=="原便签") as isize;
                 }
+                242=>return (files::editing(h) && files::title(h).contains("TODO.md") && contents(with(h,|v|v.edit))=="合成任务 · 已编辑" && snapshot()[0].text=="原便签") as isize,
+                243=>return (files::editing(h) && files::status(h).0=="编辑中" && !files::title(h).contains("只读")) as isize,
+                244=>return (files::editing(h) && files::status(h).0=="未保存") as isize,
+                245=>return (files::locked(h) && !files::begin_edit(h) && !files::editing(h)) as isize,
+                246=>return (files::editing(h) && files::save_copy(h,&dir.join("TODO.md")).is_err()) as isize,
+                247=>{menu(h);return files::editing(h) as isize;},
+                248=>{files::command(h,872);return 1;},
+                249=>return (!files::editing(h) && files::title(h).contains("TODO.md") && contents(with(h,|v|v.edit))=="原便签") as isize,
                 _=>return files::active(h) as isize
             }
             return 1;

@@ -43,6 +43,9 @@ pub(crate) unsafe fn contents(e: HWND) -> String {
 
 pub(crate) unsafe fn save_before_exit() -> bool {
     for h in handles() {
+        if files::busy(h) {
+            return false;
+        }
         title_end(h, true);
         if files::editing(h) {
             theme::edit(h, false);
@@ -227,14 +230,28 @@ pub(crate) fn run() {
                             continue;
                         }
                     }
+                    if ctrl && m.wParam == 83 && files::active(h) {
+                        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
+                        if m.lParam & (1 << 30) == 0 && GetKeyState(18) >= 0 {
+                            if GetKeyState(16) < 0 {
+                                files::save_as(h);
+                            } else if files::editing(h) {
+                                edit(h, false);
+                            }
+                        }
+                        continue;
+                    }
                     if ctrl && m.wParam == 9 && files::linked(h) {
+                        if m.lParam & (1 << 30) != 0 {
+                            continue;
+                        }
                         files::cycle(
                             h,
                             windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(16) < 0,
                         );
                         continue;
                     }
-                    let markdown = with(h, |v| v.editing && v.n.markdown);
+                    let markdown = files::editing(h) || with(h, |v| v.editing && v.n.markdown);
                     if ctrl
                         && m.wParam == 80
                         && m.hwnd == with(h, |v| v.edit)
@@ -279,7 +296,9 @@ pub(crate) fn run() {
                         _ => 0,
                     };
                     if id != 0 {
-                        edit(h, false);
+                        if !files::editing(h) {
+                            edit(h, false);
+                        }
                         action(h, id);
                         continue;
                     }
@@ -288,7 +307,13 @@ pub(crate) fn run() {
             if m.message == WM_KEYDOWN && m.wParam == 27 {
                 let h = GetParent(m.hwnd);
                 if handles().contains(&h) {
-                    edit(h, false);
+                    if files::editing(h) {
+                        if m.lParam & (1 << 30) == 0 {
+                            files::discard(h);
+                        }
+                    } else {
+                        edit(h, false);
+                    }
                     continue;
                 }
             }

@@ -274,13 +274,16 @@ pub unsafe fn title_end(h: HWND, commit: bool) {
 pub fn toolbar(h: HWND) -> i32 {
     let s = style(h);
     let height = rect_height(h);
-    let extra = if panels::active(h) {
+    let extra = if files::editing(h) {
+        px(files::STRIP)
+    } else if panels::active(h) {
         0
     } else {
         layers::extra(&s, height)
     };
     // Keep four lines visible on short covers. Markdown still needs its controls.
     let compact = extra > 0
+        && !files::editing(h)
         && !with(h, |v| v.n.markdown)
         && height - extra < px(s.bar + 8 + 4 * (s.size + s.gap) + 43);
     if compact || height - extra < px(s.bar + 8 + s.size + 48) {
@@ -294,7 +297,9 @@ fn rect_height(h: HWND) -> i32 {
 }
 fn body_top(h: HWND, s: &Style, height: i32) -> i32 {
     px(s.bar + 8)
-        + if panels::active(h) {
+        + if files::editing(h) {
+            px(files::STRIP)
+        } else if panels::active(h) {
             0
         } else {
             layers::extra(s, height)
@@ -302,9 +307,10 @@ fn body_top(h: HWND, s: &Style, height: i32) -> i32 {
 }
 
 pub(crate) fn preview_available(h: HWND) -> bool {
-    with(h, |v| {
-        v.editing && v.n.markdown && !v.n.todo && !v.n.fold && v.title_edit.is_null()
-    }) && !panels::active(h)
+    files::editing(h)
+        || with(h, |v| {
+            v.editing && v.n.markdown && !v.n.todo && !v.n.fold && v.title_edit.is_null()
+        }) && !panels::active(h)
 }
 
 unsafe fn preview_area(h: HWND) -> Option<RECT> {
@@ -798,7 +804,8 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
         let w = r.right;
         let bar = header(h);
         let (bg, fg, control) = colors(h);
-        let (title, md) = with(h, |v| (!v.title_edit.is_null(), v.n.markdown));
+        let file = files::editing(h);
+        let (title, md) = with(h, |v| (!v.title_edit.is_null(), file || v.n.markdown));
         let s = style(h);
         FillRect(dc, &r, with(h, |v| v.brush));
         let a = note_accent(&s);
@@ -826,7 +833,9 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
             );
         }
         SetBkMode(dc, 1);
-        if !title && clip.top < bar + layers::extra(&s, r.bottom) {
+        if file && clip.top < bar + px(files::STRIP) {
+            files::draw(h, dc, &s, w, bar, None);
+        } else if !title && !file && clip.top < bar + layers::extra(&s, r.bottom) {
             paint_intro(h, dc, &s, w, r.bottom, fg);
         }
         let f = font(13);
@@ -905,7 +914,7 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
                 46
             },
         );
-        let warning = FAILED.get() && !title && toolbar(h) == 0;
+        let warning = !file && FAILED.get() && !title && toolbar(h) == 0;
         let button_ink = if warning {
             if dark(button) {
                 0xffb2ad
@@ -951,7 +960,13 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
         }
         draw_text(
             dc,
-            if warning { "未保存" } else { "完成" },
+            if warning {
+                "未保存"
+            } else if file {
+                "保存"
+            } else {
+                "完成"
+            },
             done.left + if warning { 0 } else { px(17) },
             0,
             done.right,
@@ -1099,6 +1114,25 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
                         };
                         draw_text(dc, hint, x, y, end, toolbar(h), mix(bg, fg, 205), 0);
                     }
+                } else if file {
+                    let left = px(12) + 6 * step(w);
+                    let right = w - px(s.pad + 66);
+                    if right - left >= px(88) {
+                        draw_text(
+                            dc,
+                            if right - left >= px(160) {
+                                "Ctrl+S  保存  ·  Esc  退出"
+                            } else {
+                                "Ctrl+S  保存"
+                            },
+                            left,
+                            y,
+                            right,
+                            toolbar(h),
+                            mix(bg, fg, 185),
+                            0,
+                        );
+                    }
                 }
             } else {
                 draw_text(
@@ -1126,12 +1160,19 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
             } else {
                 px(s.pad)
             };
-            let status = if FAILED.get() {
-                "保存失败"
-            } else if PENDING.get() {
-                "保存中"
+            let (status, failed) = if file {
+                files::status(h)
             } else {
-                "已保存"
+                (
+                    if FAILED.get() {
+                        "保存失败"
+                    } else if PENDING.get() {
+                        "保存中"
+                    } else {
+                        "已保存"
+                    },
+                    FAILED.get(),
+                )
             };
             draw_text(
                 dc,
@@ -1140,7 +1181,7 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
                 y,
                 w - inset,
                 toolbar(h),
-                if FAILED.get() {
+                if failed {
                     if dark(bg) {
                         0xff999e
                     } else {
@@ -1173,7 +1214,9 @@ pub unsafe fn tool_at(h: HWND, x: i32, y: i32) -> Option<i32> {
     if y < header(h) && x >= r.right - px(72) {
         return Some(6);
     }
-    if with(h, |v| v.n.markdown && v.title_edit.is_null()) && y >= r.bottom - toolbar(h) {
+    if (files::editing(h) || with(h, |v| v.n.markdown && v.title_edit.is_null()))
+        && y >= r.bottom - toolbar(h)
+    {
         return tool_index(x, r.right);
     }
     None
@@ -1206,6 +1249,7 @@ pub unsafe fn editor_click(h: HWND, x: i32, y: i32) {
     match hit {
         Some(6) => edit(h, false),
         Some(id) => format_selection(h, id),
+        None if files::editing(h) => files::click(h, x, y),
         None => {}
     }
 }
@@ -1330,7 +1374,7 @@ pub unsafe fn sync_editor(h: HWND) {
     pf[1] = 0x100 | 0x80;
     pf[40] = row_twips(s.paragraph);
     pf[41] = row_twips((s.size + s.gap).max(s.size * 3 / 2));
-    if with(h, |v| v.n.todo && v.n.active == 0) {
+    if !files::editing(h) && with(h, |v| v.n.todo && v.n.active == 0) {
         // A checklist has its own two-pixel row allowance and no paragraph gap.
         pf[40] = 0;
         pf[41] = row_twips((s.size + s.gap + 2).max(s.size * 3 / 2));
@@ -1338,7 +1382,11 @@ pub unsafe fn sync_editor(h: HWND) {
     pf[42] = 4 << 16;
     // Match the DrawText row pitch for the same face, without clipping fallback fonts.
     if with(h, |v| {
-        !v.n.markdown && !v.n.todo && v.n.active == 0 && !v.n.smooth_edit
+        v.reader.original.is_none()
+            && !v.n.markdown
+            && !v.n.todo
+            && v.n.active == 0
+            && !v.n.smooth_edit
     }) && s.kind != 5
         && s.gap == 10
         && s.paragraph == 0

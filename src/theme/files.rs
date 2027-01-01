@@ -1,4 +1,5 @@
 //! Keep the local note separate while a linked file uses its editor.
+mod decision;
 use super::*;
 use std::{
     io::{Read, Write},
@@ -8,8 +9,8 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
-    MoveFileExW, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
-    FILE_NOTIFY_CHANGE_SIZE, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    MoveFileExW, ReplaceFileW, FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE,
+    FILE_NOTIFY_CHANGE_SIZE, MOVEFILE_WRITE_THROUGH,
 };
 
 pub const TIMER: usize = 76;
@@ -126,6 +127,8 @@ impl Watch {
 }
 #[derive(Default)]
 pub struct Reader {
+    state: EditState,
+    busy: bool,
     watch: Option<Watch>,
     text: Rc<str>,
     error: bool,
@@ -134,12 +137,13 @@ pub struct Reader {
     mark: Option<Mark>,
     pub(super) original: Option<String>,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Mark {
     fingerprint: u64,
     modified: Option<SystemTime>,
     bom: bool,
     crlf: bool,
+    cr: bool,
     readonly: bool,
 }
 fn fingerprint(data: &[u8]) -> u64 {
@@ -148,8 +152,9 @@ fn fingerprint(data: &[u8]) -> u64 {
     })
 }
 fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
-    let info =
-        fs::metadata(path).map_err(|_| "文件已移走或无法访问。右键 → 关联文件 → 重新关联。")?;
+    let file =
+        fs::File::open(path).map_err(|_| "文件已移走或无法访问。右键 → 关联文件 → 重新关联。")?;
+    let info = file.metadata().map_err(|_| "文件信息无法读取。")?;
     if !info.is_file() {
         return Err("路径不是文件。");
     }
@@ -157,8 +162,8 @@ fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
         return Err("文件超过 512 KiB，请在外部编辑器中打开。");
     }
     let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|f| f.take(MAX_BYTES + 1).read_to_end(&mut bytes))
+    file.take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
         .map_err(|_| "文件暂时无法读取，稍后会自动重试。")?;
     if bytes.len() as u64 > MAX_BYTES {
         return Err("文件超过 512 KiB，请在外部编辑器中打开。");
@@ -167,10 +172,7 @@ fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
     if raw.contains('\0') {
         return Err("文件中含二进制内容，无法预览。");
     }
-    let text = raw
-        .trim_start_matches('\u{feff}')
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
+    let text = normalized(raw.strip_prefix('\u{feff}').unwrap_or(raw));
     Ok((
         text,
         Mark {
@@ -178,6 +180,7 @@ fn read_snapshot(path: &Path) -> Result<(String, Mark), &'static str> {
             modified: info.modified().ok(),
             bom: bytes.starts_with(&[0xEF, 0xBB, 0xBF]),
             crlf: raw.contains("\r\n"),
+            cr: raw.contains('\r') && !raw.contains('\n'),
             readonly: info.permissions().readonly(),
         },
     ))
@@ -200,12 +203,25 @@ pub fn linked(h: HWND) -> bool {
     with(h, |v| !v.n.files.empty())
 }
 pub fn title(h: HWND) -> String {
+    let inline = editing(h) && editor::toolbar(h) == 0;
     with(h, |v| {
         v.n.files.path().map_or(String::new(), |p| {
             let state = if v.reader.error {
-                "未读取"
+                "未读取 · "
+            } else if inline {
+                match v.reader.state {
+                    EditState::Changed => "未保存 · ",
+                    EditState::Conflict => "有冲突 · ",
+                    EditState::Failed => "保存失败 · ",
+                    EditState::Copied => "已存副本 · ",
+                    EditState::Clean => "编辑中 · ",
+                }
+            } else if v.n.files.locked {
+                "已锁定 · "
+            } else if v.reader.mark.is_some_and(|m| m.readonly) {
+                "只读 · "
             } else {
-                "只读"
+                ""
             };
             let parent = p
                 .parent()
@@ -218,9 +234,9 @@ pub fn title(h: HWND) -> String {
                 &v.n.title
             };
             if title.is_empty() {
-                format!("{state} · {}", name(p))
+                format!("{state}{}", name(p))
             } else {
-                format!("{state} · {}  /  {title}", name(p))
+                format!("{state}{}  /  {title}", name(p))
             }
         })
     })
@@ -268,8 +284,9 @@ fn reload(h: HWND, p: &Path) -> bool {
     };
     with(h, |v| {
         let r = &mut v.reader;
+        let permission_changed = r.mark.map(|m| m.readonly) != mark.map(|m| m.readonly);
         r.mark = mark;
-        if error == r.error && text == r.text.as_ref() {
+        if !permission_changed && error == r.error && text == r.text.as_ref() {
             return false;
         }
         r.error = error;
@@ -280,13 +297,87 @@ fn reload(h: HWND, p: &Path) -> bool {
 pub fn editing(h: HWND) -> bool {
     with(h, |v| v.reader.original.is_some())
 }
-pub unsafe fn begin_edit(h: HWND) -> bool {
-    if !active(h) || editing(h) || with(h, |v| v.editing || v.n.fold || v.reader.mark.is_none()) {
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum EditState {
+    #[default]
+    Clean,
+    Changed,
+    Conflict,
+    Failed,
+    Copied,
+}
+
+pub fn status(h: HWND) -> (&'static str, bool) {
+    with(h, |v| match v.reader.state {
+        EditState::Clean => ("编辑中", false),
+        EditState::Changed => ("未保存", false),
+        EditState::Conflict => ("有冲突", true),
+        EditState::Failed => ("保存失败", true),
+        EditState::Copied => ("已存副本", false),
+    })
+}
+pub fn locked(h: HWND) -> bool {
+    with(h, |v| {
+        v.n.files.locked || v.reader.mark.is_some_and(|m| m.readonly)
+    })
+}
+pub fn readable(h: HWND) -> bool {
+    with(h, |v| {
+        v.reader.mark.is_some() && !v.reader.error && !v.n.fold
+    })
+}
+pub fn busy(h: HWND) -> bool {
+    with(h, |v| v.reader.busy)
+}
+pub unsafe fn changed(h: HWND) {
+    if with(h, |v| {
+        let r = &mut v.reader;
+        v.editing
+            && !r.busy
+            && std::mem::replace(&mut r.state, EditState::Changed) != EditState::Changed
+    }) {
+        InvalidateRect(h, null(), 0);
+    }
+}
+
+// Native dialogs pump messages. A second save, close, or tab switch must never
+// re-enter the same session while a decision about its contents is pending.
+unsafe fn exclusive(h: HWND, op: impl FnOnce() -> bool) -> bool {
+    if with(h, |v| std::mem::replace(&mut v.reader.busy, true)) {
         return false;
     }
-    if with(h, |v| {
-        v.n.files.locked || v.reader.mark.is_some_and(|m| m.readonly)
-    }) {
+    let ok = op();
+    if !handles().contains(&h) {
+        return false;
+    }
+    with(h, |v| v.reader.busy = false);
+    InvalidateRect(h, null(), 0);
+    ok
+}
+
+fn normalized(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\r', "\n")
+}
+fn encode(body: &str, m: Mark) -> Vec<u8> {
+    let mut out = Vec::with_capacity(body.len() + 3);
+    if m.bom {
+        out.extend_from_slice(b"\xef\xbb\xbf");
+    }
+    if m.crlf {
+        out.extend_from_slice(body.replace('\n', "\r\n").as_bytes());
+    } else if m.cr {
+        out.extend_from_slice(body.replace('\n', "\r").as_bytes());
+    } else {
+        out.extend_from_slice(body.as_bytes());
+    }
+    out
+}
+
+pub unsafe fn begin_edit(h: HWND) -> bool {
+    if !active(h) || editing(h) || !readable(h) || with(h, |v| v.editing) || busy(h) {
+        return false;
+    }
+    if locked(h) {
         warn("此文件关联已锁定或文件本身是只读的。");
         return false;
     }
@@ -298,161 +389,219 @@ pub unsafe fn begin_edit(h: HWND) -> bool {
         with(h, |v| v.reader.original = None);
         return false;
     }
+    editor::sync_editor(h);
     SendMessageW(e, 0xcd, 0, 0);
     super::edit(h, true);
+    with(h, |v| v.reader.state = EditState::Clean);
+    InvalidateRect(h, null(), 0);
     true
 }
 pub unsafe fn toggle_lock(h: HWND) {
+    if !active(h) || editing(h) || busy(h) {
+        return;
+    }
     with(h, |v| v.n.files.locked = !v.n.files.locked);
+    render(h);
     dirty();
 }
 pub unsafe fn save_as(h: HWND) {
-    if !active(h) || with(h, |v| v.reader.mark.is_none()) {
+    if !active(h) || !readable(h) {
         return;
     }
+    exclusive(h, || {
+        let Some(path) = super::pick_file(
+            h,
+            true,
+            w!("Markdown 文件\0*.md;*.markdown\0\0"),
+            true,
+            w!("md"),
+        ) else {
+            return false;
+        };
+        if !handles().contains(&h) {
+            return false;
+        }
+        match save_copy(h, &path) {
+            Ok(()) => true,
+            Err(e) => {
+                warn(e);
+                false
+            }
+        }
+    });
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    if a.as_os_str().eq_ignore_ascii_case(b.as_os_str()) {
+        return true;
+    }
+    matches!((fs::canonicalize(a),fs::canonicalize(b)),(Ok(a),Ok(b)) if a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+}
+pub(crate) unsafe fn save_copy(h: HWND, path: &Path) -> Result<(), &'static str> {
+    if !local(path) || !markdown(path) {
+        return Err("请在本地选择 .md 或 .markdown 文件。");
+    }
+    let (source, mark) = with(h, |v| (v.n.files.path().map(Path::to_owned), v.reader.mark));
+    let (Some(source), Some(mark)) = (source, mark) else {
+        return Err("没有可读取的文件。");
+    };
+    if same_file(&source, path) {
+        return Err("另存为请选择其他文件。");
+    }
     let body = if editing(h) {
-        contents(with(h, |v| v.edit))
+        normalized(&contents(with(h, |v| v.edit)))
     } else {
         text(h).to_string()
     };
-    let Some(path) = super::pick_file(
-        h,
-        true,
-        w!("Markdown 文件\0*.md;*.markdown\0\0"),
-        true,
-        w!("md"),
-    ) else {
-        return;
-    };
-    if !handles().contains(&h) {
-        return;
+    write_target(path, &encode(&body, mark), true, None)?;
+    if editing(h) {
+        with(h, |v| v.reader.state = EditState::Copied);
     }
-    if with(h, |v| {
-        v.n.files.path().is_some_and(|p| {
-            p.to_string_lossy()
-                .eq_ignore_ascii_case(&path.to_string_lossy())
-        })
-    }) {
-        warn("另存为请选择其他文件。");
-        return;
-    }
-    if let Err(e) = write_target(&path, body.as_bytes(), true) {
-        warn(e)
-    } else {
-        dirty();
-    }
+    Ok(())
 }
-unsafe fn write_atomic(path: &Path, data: &[u8]) -> Result<(), &'static str> {
-    write_target(path, data, false)
-}
-unsafe fn write_target(path: &Path, data: &[u8], allow_new: bool) -> Result<(), &'static str> {
+
+unsafe fn write_target(
+    path: &Path,
+    data: &[u8],
+    allow_new: bool,
+    expected: Option<Mark>,
+) -> Result<(), &'static str> {
     if data.len() as u64 > MAX_BYTES {
         return Err("文件超过 512 KiB，未写入。");
     }
-    let permissions = match fs::metadata(path) {
-        Ok(info) if info.is_file() && !info.permissions().readonly() => Some(info.permissions()),
-        Err(e) if allow_new && e.kind() == std::io::ErrorKind::NotFound => None,
-        _ => return Err("文件已只读或不可访问。"),
+    let exists = match fs::symlink_metadata(path) {
+        Ok(info) if info.is_file() && !info.permissions().readonly() => true,
+        Err(e) if allow_new && e.kind() == std::io::ErrorKind::NotFound => false,
+        _ => return Err("文件已只读、是符号链接或不可访问。"),
     };
     let tmp = path.with_extension(format!("md.{}.tmp", std::process::id()));
+    let path_name = wide(path.to_str().ok_or("文件路径无法转换。")?);
+    let tmp_name = wide(tmp.to_str().ok_or("临时路径无法转换。")?);
     let mut f = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(&tmp)
         .map_err(|_| "无法创建临时文件，请检查目录权限。")?;
-    let result = f.write_all(data).and_then(|_| f.sync_all()).and_then(|_| {
-        if let Some(mode) = permissions.as_ref() {
-            f.set_permissions(mode.clone())
-        } else {
-            Ok(())
+    let result = (|| {
+        let flushed = f.write_all(data).and_then(|_| f.sync_all());
+        drop(f);
+        flushed.map_err(|_| "写入失败，编辑内容仍保留在便签中。")?;
+        if let Some(mark) = expected {
+            // Includes time spent in a conflict dialog and flushing the temporary file.
+            let (_, latest) = read_snapshot(path)?;
+            if latest != mark || latest.readonly {
+                return Err("文件又有变化。本次未写入，请重新保存。");
+            }
         }
-    });
-    drop(f);
+        let ok = if exists {
+            // Preserve the destination's access control list and file attributes.
+            ReplaceFileW(
+                path_name.as_ptr(),
+                tmp_name.as_ptr(),
+                null(),
+                0,
+                null(),
+                null(),
+            )
+        } else {
+            // No replace flag. A file created after the picker returned wins.
+            MoveFileExW(
+                tmp_name.as_ptr(),
+                path_name.as_ptr(),
+                MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok == 0 {
+            return Err("无法替换目标文件。请检查占用和权限，或另存为副本。");
+        }
+        Ok(())
+    })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
-        return Err("写入失败，编辑内容仍保留在便签中。");
     }
-    let Some(tmp_name) = tmp.to_str() else {
-        return Err("文件路径无法转换。");
-    };
-    let Some(path_name) = path.to_str() else {
-        return Err("文件路径无法转换。");
-    };
-    if MoveFileExW(
-        wide(tmp_name).as_ptr(),
-        wide(path_name).as_ptr(),
-        MOVEFILE_WRITE_THROUGH
-            | if permissions.is_some() {
-                MOVEFILE_REPLACE_EXISTING
-            } else {
-                0
-            },
-    ) == 0
-    {
-        let _ = fs::remove_file(tmp);
-        return Err("无法替换原文件，编辑内容仍保留在便签中。");
-    }
-    Ok(())
+    result
 }
-pub unsafe fn finish_edit(h: HWND) -> bool {
+unsafe fn save_changes(h: HWND, discard: bool) -> Result<bool, &'static str> {
+    let local = normalized(&contents(with(h, |v| v.edit)));
+    if local == text(h).as_ref() {
+        return Ok(true);
+    }
+    let path = with(h, |v| v.n.files.path().map(Path::to_owned)).ok_or("文件关联不可用。")?;
+    if discard {
+        return Ok(decision::ask(h, &path, false) == decision::DISCARD);
+    }
+    if locked(h) {
+        return Err("此文件已锁定，请另存为副本。");
+    }
+    let mark = with(h, |v| v.reader.mark).ok_or("没有可比较的文件记录。")?;
+    let (external, now) =
+        read_snapshot(&path).map_err(|_| "原文件无法读取，编辑内容仍保留在轻笺中。")?;
+    if now.readonly {
+        return Err("原文件已变为只读，请另存为副本。");
+    }
+    if external == local {
+        return Ok(true);
+    }
+    let out = if now != mark {
+        with(h, |v| v.reader.state = EditState::Conflict);
+        InvalidateRect(h, null(), 0);
+        match decision::ask(h, &path, true) {
+            decision::MERGE => format!("{external}\n\n<!-- 轻笺本地编辑 -->\n{local}"),
+            decision::REPLACE => local,
+            _ => return Ok(false),
+        }
+    } else {
+        local
+    };
+    if !handles().contains(&h) {
+        return Ok(false);
+    }
+    let bytes = encode(&out, now);
+    write_target(&path, &bytes, false, Some(now))?;
+    // If another program updates the file immediately, retain our draft.
+    if !read_snapshot(&path).is_ok_and(|(_, m)| m.fingerprint == fingerprint(&bytes)) {
+        return Err("写入后未能核对文件内容，编辑仍保留，请检查原文件。");
+    }
+    Ok(true)
+}
+unsafe fn end_session(h: HWND, discard: bool) -> bool {
     if !editing(h) {
         return true;
     }
-    let local = contents(with(h, |v| v.edit))
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
-    let Some(path) = with(h, |v| v.n.files.path().map(Path::to_owned)) else {
-        return false;
-    };
-    let Some(mark) = with(h, |v| v.reader.mark) else {
-        return false;
-    };
-    let Ok((external, now)) = read_snapshot(&path) else {
-        warn("原文件无法读取，编辑内容仍保留在轻笺中。");
-        return false;
-    };
-    if local == text(h).as_ref() {
-        restore_local(h);
-        start(h);
-        return true;
-    }
-    let mut out = local.clone();
-    if now.fingerprint != mark.fingerprint || now.modified != mark.modified {
-        let Some(choice) = prompt(h, "文件已被外部修改", "合并 / 覆盖 / 取消") else {
-            return false;
-        };
-        match choice.trim() {
-            "覆盖" => {}
-            "合并" => out = format!("{external}\n\n<!-- 轻笺本地编辑 -->\n{local}"),
-            _ => {
-                warn("已取消保存，编辑内容仍保留在轻笺中。");
-                return false;
+    exclusive(h, || {
+        let ready = match save_changes(h, discard) {
+            Err(e) => {
+                with(h, |v| v.reader.state = EditState::Failed);
+                warn(e);
+                false
             }
+            Ok(done) => done,
+        };
+        if !ready || !handles().contains(&h) {
+            return false;
         }
-    }
-    let mut data = Vec::new();
-    if now.bom {
-        data.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
-    }
-    let bytes = if now.crlf {
-        out.replace("\n", "\r\n").into_bytes()
-    } else {
-        out.as_bytes().to_vec()
-    };
-    data.extend_from_slice(&bytes);
-    if let Err(e) = write_atomic(&path, &data) {
-        warn(e);
-        return false;
-    }
-    restore_local(h);
-    start(h);
-    true
+        let (e, original) = with(h, |v| (v.edit, v.reader.original.clone().unwrap()));
+        if SetWindowTextW(e, wide(&original).as_ptr()) == 0 {
+            warn("无法恢复便签正文，已保留编辑窗口。");
+            return false;
+        }
+        with(h, |v| {
+            v.reader.original = None;
+            v.reader.state = EditState::Clean;
+        });
+        editor::sync_editor(h);
+        SendMessageW(e, 0xcd, 0, 0);
+        start(h);
+        true
+    })
 }
-unsafe fn restore_local(h: HWND) {
-    let (e, original) = with(h, |v| (v.edit, v.reader.original.clone().unwrap()));
-    SetWindowTextW(e, wide(&original).as_ptr());
-    SendMessageW(e, 0xcd, 0, 0);
-    with(h, |v| v.reader.original = None);
+pub unsafe fn finish_edit(h: HWND) -> bool {
+    end_session(h, false)
+}
+pub unsafe fn discard(h: HWND) {
+    if editing(h) && end_session(h, true) {
+        super::edit(h, false);
+    }
 }
 pub unsafe fn tick(h: HWND) {
     let Some(path) = with(h, |v| {
@@ -488,6 +637,9 @@ pub unsafe fn tick(h: HWND) {
     }
 }
 unsafe fn update(h: HWND, change: impl FnOnce(&mut Tabs)) {
+    if busy(h) {
+        return;
+    }
     edit(h, false);
     if editing(h) {
         return;
@@ -528,17 +680,24 @@ pub unsafe fn cycle(h: HWND, back: bool) {
     }
 }
 fn project(dir: &Path) -> Vec<PathBuf> {
+    // Only check known project entries. Never walk a repository recursively.
     [
         "TODO",
         "DONE",
         "README",
         "PLAN",
+        "STATE",
         "HANDOFF",
         "AGENTS",
         "CHANGELOG",
     ]
     .into_iter()
     .map(|name| dir.join(format!("{name}.md")))
+    .chain(
+        ["TODO", "DONE", "PLAN", "STATE", "HANDOFF"]
+            .into_iter()
+            .map(|name| dir.join("docs/ai").join(format!("{name}.md"))),
+    )
     .filter(|p| p.is_file())
     .collect()
 }
@@ -559,7 +718,7 @@ pub unsafe fn attach(h: HWND, paths: Vec<PathBuf>) {
     }
     let mut ok = false;
     update(h, |t| ok = t.merge(files));
-    if !ok {
+    if !ok && !editing(h) && !busy(h) {
         warn("请选择本地 .md、.markdown 或含常用文档的项目文件夹。每张便签最多 32 个文件。");
     }
 }
@@ -694,13 +853,102 @@ pub unsafe fn command(h: HWND, id: i32) {
     }
 }
 
-fn strip(width: i32, n: usize, i: usize) -> (usize, i32, i32) {
-    let usable = (width - px(46)).max(1);
-    let count = (usable / px(65)).clamp(1, 6).min(n as i32).max(1);
-    let start = i
-        .saturating_sub((count / 2) as usize)
-        .min(n.saturating_sub(count as usize));
-    (start, count, usable / count)
+pub const STRIP: i32 = 31;
+struct Strip {
+    first: usize,
+    count: i32,
+    step: i32,
+    action: i32,
+    plus: i32,
+}
+impl Strip {
+    fn new(width: i32, n: usize, index: usize) -> Self {
+        let plus = width - px(38);
+        let action = plus - px(58);
+        let usable = (action - px(10)).max(1);
+        let count = (usable / px(68).max(1)).clamp(1, 6).min(n as i32).max(1);
+        let first = index
+            .saturating_sub((count / 2) as usize)
+            .min(n.saturating_sub(count as usize));
+        Self {
+            first,
+            count,
+            step: (usable / count).max(1),
+            action,
+            plus,
+        }
+    }
+    fn tab(&self, x: i32) -> Option<usize> {
+        let offset = x - px(10);
+        (offset >= 0 && offset < self.count * self.step)
+            .then(|| self.first + (offset / self.step) as usize)
+    }
+    fn left(&self, index: usize) -> i32 {
+        px(10) + (index - self.first) as i32 * self.step
+    }
+}
+fn layout_for(h: HWND, w: i32) -> (Strip, usize) {
+    with(h, |v| {
+        let t = &v.n.files;
+        let index = t.selected.unwrap_or(0);
+        (Strip::new(w, t.paths.len(), index), index)
+    })
+}
+fn tab_name(t: &Tabs, i: usize) -> String {
+    let path = &t.paths[i];
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("MD");
+    if t.paths.iter().enumerate().any(|(j, other)| {
+        j != i
+            && other
+                .file_stem()
+                .zip(path.file_stem())
+                .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    }) {
+        let dir = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        format!("{dir} / {stem}")
+    } else {
+        stem.into()
+    }
+}
+pub(super) fn lines(h: HWND, w: i32, bar: i32, s: &Style, mut paint: impl FnMut(RECT, u32, u32)) {
+    let (strip, i) = layout_for(h, w);
+    let left = strip.left(i);
+    let bottom = bar + px(STRIP);
+    let accent = mix(s.ink, note_accent(s), 146);
+    paint(
+        RECT {
+            left: px(12),
+            right: w - px(12),
+            top: bottom - 1,
+            bottom,
+        },
+        s.ink,
+        46,
+    );
+    paint(
+        RECT {
+            left: left + px(6),
+            right: left + strip.step - px(6),
+            top: bottom - px(2).max(2),
+            bottom,
+        },
+        accent,
+        255,
+    );
+    paint(
+        RECT {
+            left: strip.action,
+            right: strip.action + 1,
+            top: bar + px(7),
+            bottom: bottom - px(7),
+        },
+        s.ink,
+        55,
+    );
 }
 pub(super) unsafe fn draw(
     h: HWND,
@@ -708,79 +956,188 @@ pub(super) unsafe fn draw(
     s: &Style,
     w: i32,
     bar: i32,
-    regions: &mut Vec<Region>,
+    mut regions: Option<&mut Vec<Region>>,
 ) {
+    let (strip, index) = layout_for(h, w);
+    let in_editor = regions.is_none();
+    let (bg, fg) = if in_editor {
+        let (bg, fg, _) = editor::colors(h);
+        (bg, fg)
+    } else {
+        (s.bg, s.ink)
+    };
     let f = typeface(s, 13, false, false);
-    let bold = typeface(s, 13, true, false);
+    let mut strong = s.clone();
+    strong.bold = true;
+    let bold = typeface(&strong, 13, false, false);
     let old = SelectObject(dc, f);
-    with(h, |v| {
-        let t = &v.n.files;
-        let Some(index) = t.selected else { return };
-        let (first, count, step) = strip(w, t.paths.len(), index);
-        let flags = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_CENTER;
-        for j in 0..count {
-            let i = first + j as usize;
-            let x = px(9) + j * step;
-            let path = &t.paths[i];
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("MD");
-            let duplicate = t
-                .paths
-                .iter()
-                .any(|other| other != path && other.file_stem() == path.file_stem());
-            let tab = if duplicate {
-                let dir = path
-                    .parent()
-                    .and_then(Path::file_name)
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("");
-                format!("{dir} / {stem}")
-            } else {
-                stem.into()
-            };
-            SelectObject(dc, if i == index { bold } else { f });
-            label(dc, &tab, x + px(3), bar, x + step - px(3), px(29), flags);
-            if i == index {
-                let mut pill = Region::new(
-                    x + px(3),
-                    bar + px(2),
-                    step - px(6),
-                    px(25),
-                    s.ink,
-                    note_accent(s),
-                );
-                pill.radius = px(7);
-                regions.push(pill);
-            }
+    let muted = mix(fg, bg, 46);
+    let mut item = |text: &str, x: i32, right: i32, color: u32, emphasis: bool| {
+        SelectObject(dc, if emphasis { bold } else { f });
+        if let Some(ref mut r) = regions {
+            label(
+                dc,
+                text,
+                x,
+                bar,
+                right,
+                px(29),
+                DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_CENTER,
+            );
+            r.push(Region::new(x, bar, right - x, px(29), color, AUTO));
+        } else {
+            editor::draw_text(dc, text, x, bar, right, px(29), color, DT_CENTER);
         }
-        SelectObject(dc, f);
-        label(dc, "＋", w - px(37), bar, w - px(6), px(29), flags);
-    });
+    };
+    for i in strip.first..strip.first + strip.count as usize {
+        let x = strip.left(i);
+        let name = with(h, |v| tab_name(&v.n.files, i));
+        item(
+            &name,
+            x + px(3),
+            x + strip.step - px(3),
+            if index == i { fg } else { muted },
+            index == i,
+        );
+    }
+    let action = if in_editor {
+        "另存为"
+    } else if !readable(h) {
+        "重试"
+    } else if locked(h) {
+        "只读"
+    } else {
+        "编辑"
+    };
+    item(
+        action,
+        strip.action + px(2),
+        strip.plus,
+        if locked(h) {
+            muted
+        } else {
+            mix(fg, note_accent(s), 70)
+        },
+        true,
+    );
+    item("＋", strip.plus, w - px(6), fg, true);
     SelectObject(dc, old);
     DeleteObject(f);
     DeleteObject(bold);
+    if in_editor {
+        lines(h, w, bar, s, |r, c, a| editor::fill(dc, r, mix(bg, c, a)));
+    }
 }
+
 pub unsafe fn click(h: HWND, x: i32, y: i32) {
-    if y > header(h) + px(31) || with(h, |v| v.n.fold) {
+    if y < header(h) || y >= header(h) + px(STRIP) || with(h, |v| v.n.fold) || busy(h) {
         return;
     }
     let w = rect(h).right;
-    if x >= w - px(37) {
+    let (strip, index) = layout_for(h, w);
+    if x >= strip.plus && x < w - px(6) {
         command(h, 870);
-        return;
-    }
-    let i = with(h, |v| {
-        let t = &v.n.files;
-        let (first, count, step) = strip(w, t.paths.len(), t.selected?);
-        let j = (x - px(9)) / step.max(1);
-        (x >= px(9) && j < count).then_some(first + j as usize)
-    });
-    if i.is_some() && with(h, |v| v.n.files.selected != i) {
-        select(h, i);
+    } else if x >= strip.action && x < strip.plus {
+        if editing(h) {
+            save_as(h);
+        } else if !readable(h) {
+            command(h, 872);
+        } else if locked(h) {
+            menu(h);
+        } else {
+            begin_edit(h);
+        }
+    } else if let Some(i) = strip.tab(x) {
+        if i != index {
+            select(h, Some(i));
+        }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tab_bounds_match_clicks_for_every_selected_position() {
+        for dpi in [96, 120, 144, 168, 192] {
+            let _scope = display::enter(dpi);
+            for width in [220, 281, 520, 1090] {
+                for n in 1..=LIMIT {
+                    for i in 0..n {
+                        let a = Strip::new(px(width), n, i);
+                        assert!(i >= a.first && i < a.first + a.count as usize);
+                        assert_eq!(a.tab(a.left(i) + a.step / 2), Some(i));
+                        assert_eq!(a.tab(px(10) - 1), None);
+                        assert_eq!(a.tab(a.action), None);
+                        assert_eq!(a.tab(a.plus), None);
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn known_project_paths_do_not_recurse() {
+        let dir = std::env::temp_dir().join(format!("leaf-docs-{}", std::process::id()));
+        let sub = dir.join("docs/ai");
+        fs::create_dir_all(&sub).unwrap();
+        for name in [
+            "STATE.md",
+            "docs/ai/STATE.md",
+            "docs/ai/TODO.md",
+            "docs/ai/other.md",
+        ] {
+            fs::write(dir.join(name), "test").unwrap();
+        }
+        assert_eq!(
+            project(&dir),
+            [
+                dir.join("STATE.md"),
+                sub.join("TODO.md"),
+                sub.join("STATE.md")
+            ]
+        );
+        let mut t = Tabs::default();
+        assert!(t.merge(project(&dir)));
+        assert_eq!(tab_name(&t, 2), "ai / STATE");
+        for name in [
+            "STATE.md",
+            "docs/ai/STATE.md",
+            "docs/ai/TODO.md",
+            "docs/ai/other.md",
+        ] {
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+        fs::remove_dir(sub).unwrap();
+        fs::remove_dir(dir.join("docs")).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn guarded_replace_rechecks_changes_and_preserves_bytes_on_failure() {
+        let dir = std::env::temp_dir().join(format!("leaf-recheck-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let p = dir.join("original.md");
+        let temp = p.with_extension(format!("md.{}.tmp", std::process::id()));
+        for raw in [
+            "\u{feff}中\r\n文\r\n",
+            "一\n二\n",
+            "三\r四\r",
+            "\u{feff}\u{feff}文",
+        ] {
+            fs::write(&p, raw).unwrap();
+            let (s, mark) = read_snapshot(&p).unwrap();
+            assert_eq!(encode(&s, mark), raw.as_bytes());
+            fs::write(&p, "newer").unwrap();
+            assert!(unsafe { write_target(&p, b"old", false, Some(mark)) }.is_err());
+            assert_eq!(fs::read(&p).unwrap(), b"newer");
+            assert!(!temp.exists());
+        }
+        fs::write(&temp, "unrelated").unwrap();
+        assert!(unsafe { write_target(&p, b"old", false, None) }.is_err());
+        assert_eq!(fs::read(&temp).unwrap(), b"unrelated");
+        assert_eq!(fs::read(&p).unwrap(), b"newer");
+        fs::remove_file(temp).unwrap();
+        fs::remove_file(p).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
     #[test]
     fn selection_and_tab_order() {
         let paths = decode_selection(&wide("C:\\项目\0TODO.md\0DONE.md\0README.MD\0"));
@@ -834,10 +1191,10 @@ mod tests {
         fs::create_dir(&root).unwrap();
         let path = root.join("copy.md");
         unsafe {
-            assert!(write_atomic(&path, b"lost").is_err());
-            write_target(&path, b"", true).unwrap();
+            assert!(write_target(&path, b"lost", false, None).is_err());
+            write_target(&path, b"", true, None).unwrap();
             assert_eq!(read_snapshot(&path).unwrap().0, "");
-            write_atomic(&path, b"test").unwrap();
+            write_target(&path, b"test", false, None).unwrap();
         }
         assert_eq!(fs::read(&path).unwrap(), b"test");
         fs::remove_file(path).unwrap();
@@ -854,7 +1211,7 @@ mod tests {
         let mut bytes = vec![0xEF, 0xBB, 0xBF];
         bytes.extend_from_slice(body.replace("\n", "\r\n").as_bytes());
         unsafe {
-            write_atomic(&path, &bytes).unwrap();
+            write_target(&path, &bytes, false, Some(mark)).unwrap();
         }
         assert_eq!(fs::read(&path).unwrap(), bytes);
         assert!(mark.bom && mark.crlf);

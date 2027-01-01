@@ -281,7 +281,16 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
     match page {
         14 => {
             let mut list = vec![
-                row(900, "\u{e72b}", "关联文件", "只读预览"),
+                row(
+                    900,
+                    "\u{e72b}",
+                    "关联文件",
+                    if files::editing(owner) {
+                        "编辑中"
+                    } else {
+                        "Markdown"
+                    },
+                ),
                 split(),
                 row(870, "\u{e710}", "添加 Markdown 文件…", "可多选"),
             ];
@@ -294,7 +303,7 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
                     split(),
                     row(875, "\u{e8a5}", "用记事本编辑", ""),
                     row(876, "\u{e8b7}", "打开所在位置", ""),
-                    row(872, "\u{e72c}", "立即刷新", ""),
+                    row(872, "\u{e72c}", "立即刷新", "").enabled(!files::editing(owner)),
                     row(874, "\u{e71b}", "重新关联…", ""),
                     row(878, "\u{e72b}", "标签左移", ""),
                     row(879, "\u{e72a}", "标签右移", ""),
@@ -525,9 +534,19 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
         ],
         _ => {
             let viewing = files::active(owner);
+            if files::editing(owner) {
+                return vec![
+                    row(882, "\u{e74e}", "保存到原文件", "Ctrl+S"),
+                    row(883, "\u{e792}", "另存为副本…", "Ctrl+Shift+S"),
+                    row(884, "\u{e711}", "放弃本次编辑…", "Esc"),
+                    split(),
+                    row(869, "\u{e71b}", "关联文件", "MD  ›"),
+                    row(871, "\u{e72b}", "返回便签正文", "保存并返回"),
+                ];
+            }
             let (top, fold, md, todo) =
                 with(owner, |v| (v.n.top, v.n.fold, v.n.markdown, v.n.todo));
-            vec![
+            let mut list = vec![
                 add,
                 row(921, "\u{e8fd}", "便签分组", "›"),
                 row(
@@ -594,19 +613,6 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
                     )
                 }
                 .enabled(!viewing),
-                row(880, "\u{e70f}", "编辑当前文件", "保存后写回"),
-                row(
-                    881,
-                    "\u{e718}",
-                    "只读锁定",
-                    if with(owner, |v| v.n.files.locked) {
-                        "✓"
-                    } else {
-                        ""
-                    },
-                ),
-                row(882, "\u{e7c3}", "保存到原文件", ""),
-                row(883, "\u{e7c4}", "另存为…", ""),
                 row(
                     909,
                     "\u{e81e}",
@@ -623,7 +629,41 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
                 row(-5, "", "", ""),
                 split(),
                 row(905, "\u{e74d}", "删除便签…", ""),
-            ]
+            ];
+            if viewing {
+                list.retain(|row| !matches!(row.id, 901 | 906 | 907));
+                let locked = files::locked(owner);
+                let readable = files::readable(owner);
+                let lock = with(owner, |v| v.n.files.locked);
+                list.splice(
+                    4..4,
+                    [
+                        row(
+                            880,
+                            "\u{e70f}",
+                            "编辑当前文件",
+                            if locked { "只读" } else { "写回原件" },
+                        )
+                        .enabled(!locked && readable),
+                        row(883, "\u{e792}", "另存为副本…", "Ctrl+Shift+S").enabled(readable),
+                        row(
+                            881,
+                            "\u{e72e}",
+                            "只读锁定",
+                            if lock {
+                                "✓"
+                            } else if locked {
+                                "文件只读"
+                            } else {
+                                "关"
+                            },
+                        )
+                        .enabled(lock || !locked),
+                        split(),
+                    ],
+                );
+            }
+            list
         }
     }
 }
@@ -643,7 +683,7 @@ pub(super) unsafe fn switcher(h: HWND) {
     open(h, WORKSPACES, pt);
 }
 pub unsafe fn menu(h: HWND) {
-    if h != HOST.get() {
+    if h != HOST.get() && !files::editing(h) {
         edit(h, false);
     }
     let mut pt = zeroed();
@@ -1344,7 +1384,7 @@ unsafe fn invoke(p: &Pop, id: i32, side: bool) {
         open(h, 14, pt);
         return;
     }
-    if (880..=883).contains(&id) {
+    if (880..=884).contains(&id) {
         close();
         match id {
             880 => {
@@ -1357,6 +1397,7 @@ unsafe fn invoke(p: &Pop, id: i32, side: bool) {
                 }
             }
             883 => files::save_as(h),
+            884 => files::discard(h),
             _ => {}
         }
         return;

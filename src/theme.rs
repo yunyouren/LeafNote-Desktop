@@ -1286,7 +1286,11 @@ pub unsafe fn edit(h: HWND, on: bool) {
         if GetCapture() == h {
             ReleaseCapture();
         }
-        if !panels::active(h) && with(h, |v| v.n.todo) && IsWindowVisible(e) != 0 {
+        if !files::active(h)
+            && !panels::active(h)
+            && with(h, |v| v.n.todo)
+            && IsWindowVisible(e) != 0
+        {
             let (first, _) = input::first_row(e, false);
             let row = contents(e)
                 .lines()
@@ -1295,7 +1299,11 @@ pub unsafe fn edit(h: HWND, on: bool) {
                 .count();
             with(h, |v| v.scroll = row);
         }
-        if !panels::active(h) && !with(h, |v| v.n.markdown || v.n.todo) && IsWindowVisible(e) != 0 {
+        if !files::active(h)
+            && !panels::active(h)
+            && !with(h, |v| v.n.markdown || v.n.todo)
+            && IsWindowVisible(e) != 0
+        {
             let s = style(h);
             let (first, soft) = input::first_row(e, s.kind == 5 || s.gap != 10 || s.paragraph != 0);
             with(h, |v| {
@@ -1410,6 +1418,9 @@ unsafe fn draw_note_inner(h: HWND, sample: Option<(usize, &mut [u8])>, backdrop_
     let p = std::slice::from_raw_parts_mut(bits as *mut u32, (w * ht) as usize);
     let mut s = with(h, |v| v.preview.clone()).unwrap_or_else(|| style(h));
     let divided = !linked && demo < 4 && panels::active(h);
+    if linked && matches!(s.layout, 2..=4) {
+        s.layout = 0;
+    }
     if divided && !fold {
         panels::adapt(h, &mut s, w, ht);
     }
@@ -1455,7 +1466,7 @@ unsafe fn draw_note_inner(h: HWND, sample: Option<(usize, &mut [u8])>, backdrop_
     let mut regions = vec![];
     let bar = px(s.bar);
     let extra = if linked {
-        px(31)
+        px(files::STRIP)
     } else {
         layers::extra(&s, ht)
     };
@@ -1546,7 +1557,7 @@ unsafe fn draw_note_inner(h: HWND, sample: Option<(usize, &mut [u8])>, backdrop_
     SelectObject(dc, normal);
     if linked {
         if !fold {
-            files::draw(h, dc, &s, w, bar, &mut regions);
+            files::draw(h, dc, &s, w, bar, Some(&mut regions));
         }
     } else {
         layers::date(dc, &s, left, w, extra, &mut regions);
@@ -1740,6 +1751,15 @@ unsafe fn draw_note_inner(h: HWND, sample: Option<(usize, &mut [u8])>, backdrop_
         for x in left..w - left {
             pixel(x, bar - 1, tint(s.title_ink, s.ink), 65);
         }
+    }
+    if linked && !fold {
+        files::lines(h, w, bar, &s, |r, c, a| {
+            for y in r.top..r.bottom {
+                for x in r.left..r.right {
+                    pixel(x, y, c, a);
+                }
+            }
+        });
     }
     header_mark(&s, left, bar, accent, &mut pixel);
     for (cx, cy, color) in dots {

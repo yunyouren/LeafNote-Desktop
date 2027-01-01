@@ -136,6 +136,12 @@ unsafe fn process(h: HWND, cmd: usize, data: &mut [u8]) -> Option<isize> {
     if cmd == 2 || (20..=24).contains(&cmd) {
         // Flush real edits independently. Apply to the live RichEdit only after
         // the candidate has reached disk, so failure preserves selection and undo.
+        if files::editing(h) {
+            edit(h, false);
+            if files::editing(h) {
+                return Some(-1);
+            }
+        }
         if !save() {
             return Some(-1);
         }

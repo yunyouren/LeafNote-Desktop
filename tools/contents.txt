@@ -54,6 +54,7 @@ src/workspace.rs
 src/theme.rs
 src/theme/editor.rs
 src/theme/files.rs
+src/theme/files/decision.rs
 src/theme/frame.rs
 src/theme/layers.rs
 src/theme/markdown.rs
@@ -72,6 +73,7 @@ tools/windowperf.ps1
 tools/previews.py
 tools/qa.ps1
 tools/smoke.ps1
+tools/linked-checks.ps1
 tools/centerlab.cs
 tools/centerperf.cs
 tools/centerperf.ps1

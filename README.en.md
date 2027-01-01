@@ -12,7 +12,7 @@ Keep project files and personal notes on your Windows desktop. Pin or collapse i
 
 1. Extract the entire ZIP. Run `轻笺主题版.exe` and keep `外观设置.exe` and `assets` beside it. The portable app needs neither Rust nor Python.
 2. Press **Ctrl+N** to create a note, **F2** to rename it and **Ctrl+Enter** to finish editing.
-3. Drop a project folder onto a note in reading mode. LeafNote looks for common Markdown files in the top directory. Switch tabs with **Ctrl+Tab**.
+3. Drop a project folder onto a note in reading mode. LeafNote looks for common Markdown files in the project root and `docs/ai`. Switch tabs with **Ctrl+Tab**.
 4. Use **Ctrl+E** to customize a note. Try the quadrant, Cornell, weekly planner or Kanban layouts.
 
 ![Appearance settings with a live preview](docs/screenshots/appearance.png)

@@ -32,7 +32,7 @@ pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 
 ## Markdown 双向编辑回归
 
-隔离 smoke 继续覆盖文件关联，并增加 UTF-8 BOM、CRLF、原子写入和只读锁定单元测试。外部修改冲突需要分别输入“合并”“覆盖”或“取消”，取消时编辑内容保留在 RichEdit 中。临时文件写入失败、目标文件被占用和路径无权限都不会静默丢失编辑内容。
+隔离 smoke 继续覆盖文件关联，并增加 UTF-8 BOM、CRLF、原子写入和只读锁定单元测试。tools/linked-checks.ps1 通过隔离入口模拟合并、覆盖、取消、二次修改、另存、保存失败后重试和放弃编辑。另存、冲突选择在 smoke 中由测试代码代答，实际系统选择器和原生按钮须另验。取消时编辑内容保留在 RichEdit 中。临时文件写入失败、目标文件被占用和路径无权限都不会静默丢失编辑内容。
 
 ## Markdown 文件关联回归
 
