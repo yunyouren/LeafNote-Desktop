@@ -516,7 +516,12 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
                 "开机启动",
                 if startup().exists() { "✓" } else { "" },
             ),
-            row(7, "\u{e7e8}", "保存并退出", ""),
+            row(
+                7,
+                "\u{e7e8}",
+                "保存并退出",
+                concat!("v", env!("CARGO_PKG_VERSION")),
+            ),
         ],
         _ => {
             let viewing = files::active(owner);

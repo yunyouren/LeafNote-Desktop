@@ -3,6 +3,13 @@
  try{
  foreach(int k in new int[]{11,1,3,10,12,13,14,8,0,2,4,6,7,9}){
  SelectTab(k);RefreshNote();
+ if(Environment.GetEnvironmentVariable("LEAF_SHOWCASE")=="1"){
+    PerformLayout();Refresh();
+    using(var frame=new Bitmap(Width,Height)){
+       DrawToBitmap(frame,new Rectangle(0,0,Width,Height));
+       frame.Save(Path.Combine(DataRoot(),"studio"+k+".png"),System.Drawing.Imaging.ImageFormat.Png);
+    }
+ }
  if(picture.Image==null)throw new Exception(status.Text);
  }
  // QA redirects the export picker to the isolated notes directory.

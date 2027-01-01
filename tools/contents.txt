@@ -92,3 +92,6 @@ README.en.md
 docs/screenshots/appearance.png
 docs/screenshots/coast.png
 docs/screenshots/tabs.png
+tools/showcase.ps1
+tools/showcase.rs
+docs/ai/PLAN.md

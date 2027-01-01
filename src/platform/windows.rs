@@ -294,7 +294,11 @@ pub(crate) unsafe fn tray() {
         mask.as_ptr(),
         color.as_ptr(),
     );
-    let tip = wide("轻笺 · 单击显示，右键管理");
+    let tip = wide(concat!(
+        "轻笺 ",
+        env!("CARGO_PKG_VERSION"),
+        " · 单击显示，右键管理"
+    ));
     d.szTip[..tip.len()].copy_from_slice(&tip);
     Shell_NotifyIconW(NIM_ADD, &d);
     DestroyIcon(d.hIcon);

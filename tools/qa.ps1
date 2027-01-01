@@ -1,4 +1,4 @@
-param([ValidateSet('smoke','perf','soak','windowperf','saving','renderlab','editorlab','previewlab','centerperf')]$Mode='smoke',
+param([ValidateSet('smoke','showcase','perf','soak','windowperf','saving','renderlab','editorlab','previewlab','centerperf')]$Mode='smoke',
       [ValidateRange(1,86400)][int]$Seconds=60,
       [ValidateSet('gdi','dw','dw2')][string]$Engine='gdi',
       [ValidateSet('photo','solid','mixed')][string]$SoakStyle='mixed',
@@ -46,7 +46,13 @@ if($Mode -eq 'centerperf'){
     Edit-Stage Studio.cs ' Disposed+=(a,b)=>{if(picture.Image' ((Get-Content "$PSScriptRoot/centerperf.cs" -Raw) + ' Disposed+=(a,b)=>{if(picture.Image')
     Edit-Stage Studio.cs 'MessageBox.Show(ex.Message,"轻笺 · 设置中心");' 'File.WriteAllText(Path.Combine(DataRoot(),"center-error"),ex.ToString());'
 }
-if($Mode -eq 'smoke'){
+if($Mode -eq 'showcase'){
+    Edit-Stage src/theme/editor.rs 'pub(super) unsafe fn draw_editor(' 'pub(crate) unsafe fn draw_editor('
+    Edit-Stage src/theme.rs 'let blend = BLENDFUNCTION {' 'let mut data=Vec::from(w.to_le_bytes());data.extend(ht.to_le_bytes());for value in p.iter(){data.extend(value.to_le_bytes());}fs::write(path().with_file_name("reading.bin"),data).unwrap();let blend = BLENDFUNCTION {'
+    Edit-Stage src/popup.rs 'BitBlt(dc, 0, 0, w, r.bottom, md, 0, 0, SRCCOPY);' 'qa_capture(md,w,r.bottom,p.search,"popup.bin"); BitBlt(dc, 0, 0, w, r.bottom, md, 0, 0, SRCCOPY);'
+    Add-Content "$run/src/popup.rs" -Value (Get-Content "$PSScriptRoot/showcase.rs" -Raw)
+}
+if($Mode -in 'smoke','showcase'){
     Edit-Stage src/theme/studio.rs 'unsafe fn process(h:' 'pub(crate) unsafe fn process(h:'
     Edit-Stage src/platform/windows.rs 'STUDIO => return exchange' 'WM_APP if w==522=>{let mut data=vec![0;65536];let s=theme::process(h,0,&mut data).unwrap();data[s as usize]=0;return theme::process(h,l as usize,&mut data).unwrap_or(0);} STUDIO => return exchange'
     # The helper is compiled from this isolated copy only.
@@ -136,6 +142,9 @@ pub unsafe fn workspace_test(op:isize)->isize {
     0
 }
 '@
+    if($Mode -eq 'showcase'){
+        Edit-Stage src/popup.rs '100..=149=>return' '250..=253=>return qa_showcase(a[0],op),100..=149=>return'
+    }
     Edit-Stage src/platform/windows.rs 'WM_APP if w==510' 'WM_APP if w==530=>return popup::workspace_test(l), WM_APP if w==510'
     Edit-Stage src/platform/windows.rs 'WM_APP if w==510' 'WM_APP if w==520=>return hotkeys::check(h) as isize, WM_APP if w==510'
     Edit-Stage src/platform/windows.rs 'if id == 4 { SW_RESTORE }' 'if id == 4 { SW_SHOWNOACTIVATE }'

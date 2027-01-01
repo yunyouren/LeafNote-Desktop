@@ -13,6 +13,10 @@ pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 
 核对源码清单与 Git 文件列表、程序架构、签名状态和二进制中的本机路径。发布时将三个 ZIP 分别命名为 `LeafNote-版本-windows-x64.zip`、`LeafNote-版本-creator.zip` 和 `LeafNote-版本-source.zip`，按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。下载发布附件后重新校验三个包。
 
+## 固定界面样例
+
+在仓库根目录运行 `pwsh -NoProfile -File tools/qa.ps1 -Mode showcase`。输出在日志开头的 QA 目录下的 screens。只采集隔离测试窗口的绘制缓冲和控件，不采集桌面。以同一显示器缩放运行基线和候选版，核对阅读、编辑、管理中心、工作区与设置中心，单独复核焦点和系统合成。性能口径及历史基准见 [改进计划](docs/ai/PLAN.md)。
+
 ## 工程结构与模块边界
 
 `src/main.rs` 只做 crate 模块声明、跨模块重导出、少量平台无关辅助函数和 `main() -> app::run()`，不要把新的业务逻辑放回入口文件。
