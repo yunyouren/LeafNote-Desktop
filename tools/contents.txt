@@ -66,6 +66,7 @@ src/theme/surface.rs
 tools/common.ps1
 tools/contents.txt
 tools/package.py
+tools/release.py
 tools/perf.ps1
 tools/soak.ps1
 tools/soak-summary.py
@@ -97,6 +98,8 @@ README.en.md
 docs/screenshots/appearance.png
 docs/screenshots/coast.png
 docs/screenshots/tabs.png
+docs/screenshots/manager.png
+docs/screenshots/editor.png
 tools/showcase.ps1
 tools/showcase.rs
 docs/ai/PLAN.md

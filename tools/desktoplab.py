@@ -485,8 +485,12 @@ def exercise(a):
         require(not send(a.host, APP, 591, e) and focus(h) == e, "IME composition end and focus")
         local = "本地改动\r\n中文内容"
         set_text(e, local)
-        todo.write_bytes("外部变动\r\n新内容".encode("utf-8-sig"))
+        stamp = todo.stat()
+        todo.write_bytes("外部一\r\n外部二".encode("utf-8-sig"))
+        os.utime(todo, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
         remote = todo.read_bytes()
+        require(len(raw) == len(remote) and todo.stat().st_mtime_ns == stamp.st_mtime_ns,
+                "different bytes have identical length and timestamp")
         a.key(e, 83, 1)
         a.decide(2, enter=True)
         require(visible(e) and text(e) == local and todo.read_bytes() == remote,
@@ -510,6 +514,12 @@ def exercise(a):
         a.edit()
         require(text(e) == "记录完成", "Ctrl+Tab switches to the other file")
         set_text(e, "覆盖内容")
+        stamp = done.stat()
+        os.utime(done, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 5_000_000_000))
+        a.key(e, 83, 1)
+        a.decide(2, enter=True)
+        require(visible(e) and text(e) == "覆盖内容" and done.read_text("utf-8") == "记录完成",
+                "timestamp-only conflict retains the draft and the original")
         done.write_text("外部改写", "utf-8")
         a.key(e, 83, 1)
         a.decide(102)

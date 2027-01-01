@@ -11,7 +11,14 @@ $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/build"
 pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 ```
 
-verify.ps1 会执行 Release 测试、创作工具及预览、便携版构建、smoke、editorlab、previewlab 和 desktoplab。全部通过后才会打包。核对源码清单与 Git 文件列表、程序架构、签名状态和二进制中的本机路径。发布时将三个 ZIP 分别命名为 `LeafNote-版本-windows-x64.zip`、`LeafNote-版本-creator.zip` 和 `LeafNote-版本-source.zip`，按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。下载发布附件后重新校验三个包。
+verify.ps1 会执行 Release 测试、创作工具及预览、便携版构建、smoke、editorlab、previewlab 和 desktoplab。全部通过后才会打包。在干净的 Git 提交上，检查签名状态并生成公开文件名。以下示例中的目录按版本号替换。第二条命令会拒绝非空或已存在的输出目录。
+
+```powershell
+Get-AuthenticodeSignature dist/*.exe,leafnote-theme-creator/scripts/preview.exe | Select-Object Path,Status
+python -B -X utf8 tools/release.py target/release-check --stage outputs/v1.0.0
+```
+
+release.py 将源码清单与 HEAD、三个 ZIP 与本地构建逐文件比对，检查程序架构、版本、隔离测试标记和常见 Windows 用户路径，再按最终文件名生成 SHA256SUMS.txt。标签应指向通过检查的提交。发布后将四个附件下载到独立目录，运行 `python -B -X utf8 tools/release.py target/release-download`，复核下载结果与原构建。以上核对依赖当前工作区的构建产物，不会自行发布或覆盖已有包。
 
 ## 固定界面样例
 

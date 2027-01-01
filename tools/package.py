@@ -36,18 +36,28 @@ def pack(folder, name, base, files):
     return dest
 
 
+def archives():
+    files = inventory()
+    creator = ["LICENSE", "创作指南.txt"] + [p for p in files if p.startswith(kit + "/")]
+    creator.extend(kit + "/scripts/" + p for p in ["preview.exe", *assets])
+    return {
+        "源码.zip": (root, sources + files),
+        "便携版.zip": (root / "dist", runtime),
+        "创作工具.zip": (root, creator),
+    }
+
+
 def main():
     out = Path(sys.argv[1]).resolve()
+    builds = archives()
+    if sys.argv[2:] == ["--source-only"]:
+        builds = {"源码.zip": builds["源码.zip"]}
+    elif sys.argv[2:]:
+        raise ValueError("Unknown packaging mode")
     out.mkdir(parents=True, exist_ok=False)
-    files = inventory()
-    archives = [pack(out, "源码.zip", root, sources + files)]
-    if sys.argv[2:] != ["--source-only"]:
-        archives.append(pack(out, "便携版.zip", root / "dist", runtime))
-        creator = ["LICENSE", "创作指南.txt"] + [p for p in files if p.startswith(kit + "/")]
-        creator.extend(kit + "/scripts/" + p for p in ["preview.exe", *assets])
-        archives.append(pack(out, "创作工具.zip", root, creator))
+    packages = [pack(out, name, *contents) for name, contents in builds.items()]
     with (out / "SHA256SUMS.txt").open("x", encoding="utf-8") as f:
-        for path in archives:
+        for path in packages:
             print(hashlib.sha256(path.read_bytes()).hexdigest(), path.name, sep="  ", file=f)
 
 
