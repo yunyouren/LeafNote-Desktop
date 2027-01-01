@@ -241,6 +241,12 @@ pub fn title(h: HWND) -> String {
         })
     })
 }
+// A linked document temporarily occupies the editor. Manager search should
+// still index the local note and its file names, never an external draft.
+pub(crate) unsafe fn local_body(h: HWND) -> String {
+    with(h, |v| v.reader.original.clone()).unwrap_or_else(|| contents(with(h, |v| v.edit)))
+}
+
 pub fn text(h: HWND) -> Rc<str> {
     with(h, |v| v.reader.text.clone())
 }

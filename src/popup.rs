@@ -81,7 +81,7 @@ impl Item {
             -4 => px(26),
             MANAGER_FOOTER => px(36),
             MANAGER_EMPTY => px(64),
-            NOTE.. => px(51),
+            NOTE.. => px(57),
             _ => px(36),
         }
     }
@@ -122,6 +122,7 @@ struct Pop {
     items: Vec<Item>,
     selected: i32,
     page: i32,
+    group_filter: usize,
     group_page_size: usize,
     groups: Vec<String>,
     workspace_options: Option<WorkspaceOptions>,
@@ -147,6 +148,9 @@ impl Pop {
     }
 
     fn group(&self, id: i32) -> Option<&str> {
+        if !matches!(self.page, WORKSPACES | ASSIGN) {
+            return None;
+        }
         id.checked_sub(GROUP)
             .and_then(|index| self.groups.get(index as usize))
             .map(String::as_str)
@@ -488,9 +492,6 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
             items
         }
         MANAGER => vec![
-            row(-1, "\u{e8a1}", "便签管理中心", ""),
-            Item::new(-3, "", "", ""),
-            row(BATCH_MOVE, "\u{e8fd}", "批量移动搜索结果…", ""),
             row(
                 920,
                 "\u{e8fd}",
@@ -501,8 +502,10 @@ unsafe fn rows(owner: HWND, page: i32) -> Vec<Item> {
                         .map(workspace::label)
                         .unwrap_or("全部便签")
                 ),
-                "切换 ›",
+                "",
             ),
+            Item::new(-3, "", "", ""),
+            row(BATCH_MOVE, "\u{e8fd}", "批量移动搜索结果…", ""),
         ],
         _ if owner == HOST.get() => vec![
             add,
@@ -724,7 +727,14 @@ unsafe fn open_popup(
     info.cbSize = size_of::<MONITORINFO>() as u32;
     GetMonitorInfoW(MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST), &mut info);
     let a = info.rcWork;
-    let mut groups = vec![];
+    let mut groups = if page == MANAGER {
+        workspace::ordered()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
+    } else {
+        vec![]
+    };
     let mut start = offset;
     let mut selected_id = 0;
     let mut group_page_size = 0;
@@ -913,6 +923,7 @@ unsafe fn open_popup(
         selected: selected_id,
         targets: Rc::default(),
         groups,
+        group_filter: 0,
         group_page_size,
         workspace_options: options.filter(|_| page != WORKSPACES),
         drag: None,
@@ -1057,12 +1068,16 @@ unsafe fn filter(reset: bool, delta: i32) {
     };
     let q = contents(p.search).to_lowercase();
     let terms = q.split_whitespace().collect::<Vec<_>>();
-    p.has_query = !q.is_empty();
+    p.has_query = !terms.is_empty();
     let mut list = vec![];
     let notes = handles();
     for &h in &notes {
+        let key = with(h, |v| v.n.group.clone());
+        if p.group_filter != 0 && p.groups.get(p.group_filter - 1) != Some(&key) {
+            continue;
+        }
         let cap = caption(h);
-        let mut body = contents(with(h, |v| v.edit));
+        let mut body = files::local_body(h);
         let custom_title = with(h, |v| {
             if !v.n.files.empty() {
                 body.push('\n');
@@ -1075,7 +1090,7 @@ unsafe fn filter(reset: bool, delta: i32) {
             !v.n.title.is_empty()
         });
         let inferred_title = !custom_title && matches!(cap.as_str(), "轻笺" | "待办清单");
-        let group = with(h, |v| workspace::label(&v.n.group).to_owned());
+        let group = workspace::label(&key).to_owned();
         let lower = group.to_lowercase();
         let remaining = terms
             .iter()
@@ -1099,12 +1114,12 @@ unsafe fn filter(reset: bool, delta: i32) {
         (p.offset as i32 + delta).max(0) as usize
     }
     .min(matches.saturating_sub(1) / limit * limit);
-    p.items.truncate(4);
+    p.items.truncate(3);
     p.targets = list.iter().map(|(h, _, _)| *h).collect();
     p.selected = 0;
-    let searching = !terms.is_empty();
+    let searching = p.has_query;
     p.can_batch = searching && matches > 0;
-    p.items[0].hint = manager_range(matches, notes.len(), searching);
+    p.items[0].hint = manager_range(matches, notes.len(), searching || p.group_filter != 0);
     p.items[2].hint = if searching {
         format!("{matches} 张")
     } else {
@@ -1112,12 +1127,15 @@ unsafe fn filter(reset: bool, delta: i32) {
     };
     for (index, (h, name, detail)) in list.into_iter().skip(p.offset).take(limit).enumerate() {
         let shown = IsWindowVisible(h) != 0;
+        let group = with(h, |v| v.n.group.clone());
+        let badge = workspace::badge(&group);
         let mut item = Item::new(
             NOTE + index as i32,
-            "\u{e8a5}",
+            workspace_icon(&group, badge.icon),
             &name,
             if shown { "已显示" } else { "已隐藏" },
         );
+        item.tone = group_tone(&group, badge.color);
         item.detail = detail;
         p.items.push(item);
     }
@@ -1140,7 +1158,7 @@ unsafe fn filter(reset: bool, delta: i32) {
             matches
         )
     } else if matches > 0 {
-        "回车打开 · 右侧切换显示".into()
+        "Enter 打开    Shift+Enter 切换显隐".into()
     } else {
         String::new()
     };
@@ -1252,6 +1270,17 @@ unsafe fn invoke(p: &Pop, id: i32, side: bool) {
         return;
     }
     match id {
+        FILTER_ALL..=FILTER_MORE if p.page == MANAGER => {
+            let first = p.group_filter.saturating_sub(1) / 3 * 3;
+            let choice = match id {
+                FILTER_ALL => 0,
+                FILTER_MORE if first + 3 >= p.groups.len() => 1,
+                FILTER_MORE => first + 4,
+                _ => first + (id - FILTER_ALL) as usize,
+            };
+            filter_group(p, choice);
+            return;
+        }
         CLEAR_SEARCH => {
             SetWindowTextW(p.search, w!(""));
             SetFocus(p.search);
@@ -1441,6 +1470,100 @@ unsafe fn invoke(p: &Pop, id: i32, side: bool) {
     }
     action(h, id);
 }
+// Manager filters only narrow the list. Workspace switching changes the
+// desktop and therefore has a separate control and message path.
+const FILTER_ALL: i32 = 980;
+const FILTER_MORE: i32 = 984;
+const ACTION_WIDTH: i32 = 74;
+const BATCH_WIDTH: i32 = 115;
+
+fn group_tone(group: &str, explicit: u8) -> u8 {
+    if explicit != 0 || group.is_empty() {
+        return explicit;
+    }
+    match workspace::icon(group) {
+        "\u{e80f}" => 2,
+        "\u{e821}" => 5,
+        "\u{e8a1}" => 3,
+        "\u{e7be}" => 4,
+        _ => 6,
+    }
+}
+
+fn filter_tabs(width: i32, n: usize, choice: usize) -> Vec<(i32, i32, usize)> {
+    let left = px(12);
+    let end = width - px(BATCH_WIDTH + 4);
+    let mut tabs = Vec::with_capacity(5);
+    let first = choice.saturating_sub(1) / 3 * 3;
+    let start = left + px(47);
+    tabs.push((left, start, 0));
+    let count = n.saturating_sub(first).min(3);
+    let right = if n > 3 { end - px(26) } else { end };
+    let step = ((right - start) / 3).max(1);
+    for i in 0..count as i32 {
+        tabs.push((
+            start + step * i,
+            start + step * (i + 1),
+            first + i as usize + 1,
+        ));
+    }
+    if n > 3 {
+        tabs.push((right, end, usize::MAX));
+    }
+    tabs
+}
+
+unsafe fn filter_group(p: &Pop, choice: usize) {
+    CURRENT.with_borrow_mut(|now| {
+        if let Some(active) = now.as_mut().filter(|a| a.h == p.h) {
+            active.group_filter = choice.min(active.groups.len());
+        }
+    });
+    filter(true, 0);
+}
+
+fn switcher_rect(width: i32, y: i32, height: i32) -> RECT {
+    RECT {
+        left: width - px(144),
+        right: width - px(14),
+        top: y + px(3),
+        bottom: y + height - px(3),
+    }
+}
+
+fn action_rect(width: i32, y: i32, height: i32) -> RECT {
+    RECT {
+        left: width - px(ACTION_WIDTH),
+        right: width - px(14),
+        top: y + (height - px(30)) / 2,
+        bottom: y + (height + px(30)) / 2,
+    }
+}
+
+unsafe fn icon_tile(dc: HDC, icon: &str, x: i32, cy: i32, size: i32, bg: u32, color: u32) {
+    let half = px(size) / 2;
+    round(
+        dc,
+        RECT {
+            left: x,
+            top: cy - half,
+            right: x + half * 2,
+            bottom: cy + half,
+        },
+        theme::mix(bg, color, if dark(bg) { 51 } else { 32 }),
+        px(8),
+    );
+    draw_text(
+        dc,
+        icon,
+        x,
+        cy - half,
+        x + half * 2,
+        half * 2,
+        color,
+        DT_CENTER,
+    );
+}
 fn hit(p: &Pop, x: i32, y: i32, width: i32) -> i32 {
     let mut pos = px(8);
     if y < pos || x < 0 || x >= width {
@@ -1449,6 +1572,38 @@ fn hit(p: &Pop, x: i32, y: i32, width: i32) -> i32 {
     for r in &p.items {
         pos += r.height();
         if y < pos {
+            if p.page == MANAGER && r.id == 920 {
+                let b = switcher_rect(width, pos - r.height(), r.height());
+                return if (b.left..b.right).contains(&x) && (b.top..b.bottom).contains(&y) {
+                    920
+                } else {
+                    0
+                };
+            }
+            if p.page == MANAGER && r.id >= NOTE && x >= width - px(ACTION_WIDTH) {
+                let b = action_rect(width, pos - r.height(), r.height());
+                if x >= b.right || !(b.top..b.bottom).contains(&y) {
+                    return 0;
+                }
+            }
+            if p.page == MANAGER && r.id == BATCH_MOVE {
+                if x >= width - px(BATCH_WIDTH) && x < width - px(13) {
+                    return if p.can_batch { BATCH_MOVE } else { 0 };
+                }
+                for (i, (l, r, index)) in filter_tabs(width, p.groups.len(), p.group_filter)
+                    .into_iter()
+                    .enumerate()
+                {
+                    if x >= l && x < r {
+                        return if index == usize::MAX {
+                            FILTER_MORE
+                        } else {
+                            FILTER_ALL + i as i32
+                        };
+                    }
+                }
+                return 0;
+            }
             if r.id == -5 {
                 return 170 + ((x - px(8)) * 5 / (width - px(16))).clamp(0, 4);
             }
@@ -1530,6 +1685,8 @@ unsafe fn paint_popup(p: &Pop) {
     fill(md, r, bg);
     SetBkMode(md, 1);
     let f = ui_font(15, ANTIALIASED_QUALITY as u32);
+    let strong = ui_weight(15, 700, ANTIALIASED_QUALITY as u32);
+    let title = ui_weight(18, 700, ANTIALIASED_QUALITY as u32);
     let small = ui_font(12, ANTIALIASED_QUALITY as u32);
     let icons = glyph(16);
     let old = SelectObject(md, f);
@@ -1633,9 +1790,133 @@ unsafe fn paint_popup(p: &Pop) {
                     DT_CENTER,
                 );
             }
+        } else if p.page == MANAGER && a.id == 920 {
+            SelectObject(md, title);
+            draw_text(md, "便签管理", px(16), y, px(102), height, fg, 0);
+            SelectObject(md, small);
+            draw_text(md, &a.hint, px(102), y, w - px(151), height, muted, 0);
+            let button = switcher_rect(w, y, height);
+            if p.selected == 920 {
+                round(md, button, theme::mix(bg, accent, 27), px(8));
+            }
+            SelectObject(md, icons);
+            draw_text(
+                md,
+                "\u{e76c}",
+                w - px(34),
+                y,
+                w - px(13),
+                height,
+                accent,
+                DT_CENTER,
+            );
+            SelectObject(md, small);
+            draw_text(
+                md,
+                &a.name,
+                button.left,
+                y,
+                w - px(36),
+                height,
+                accent,
+                DT_RIGHT,
+            );
+        } else if p.page == MANAGER && a.id == BATCH_MOVE {
+            let line = y + height - 1;
+            fill(
+                md,
+                RECT {
+                    left: px(14),
+                    right: w - px(14),
+                    top: line,
+                    bottom: line + 1,
+                },
+                theme::mix(bg, fg, 36),
+            );
+            let tabs = filter_tabs(w, p.groups.len(), p.group_filter);
+            for (i, (left, right, index)) in tabs.into_iter().enumerate() {
+                let on = index == p.group_filter;
+                let label = match index {
+                    0 => "全部",
+                    usize::MAX => "›",
+                    _ => workspace::label(&p.groups[index - 1]),
+                };
+                let hovered = p.selected
+                    == if index == usize::MAX {
+                        FILTER_MORE
+                    } else {
+                        FILTER_ALL + i as i32
+                    };
+                SelectObject(
+                    md,
+                    if on {
+                        strong
+                    } else if label.chars().count() > 3 {
+                        small
+                    } else {
+                        f
+                    },
+                );
+                draw_text(
+                    md,
+                    label,
+                    left + px(2),
+                    y - px(2),
+                    right - px(2),
+                    height,
+                    if on || hovered { accent } else { fg },
+                    DT_CENTER,
+                );
+                if on {
+                    round(
+                        md,
+                        RECT {
+                            left: left + px(4),
+                            right: right - px(4),
+                            top: line - px(2),
+                            bottom: line + 1,
+                        },
+                        accent,
+                        px(1),
+                    );
+                }
+            }
+            let left = w - px(BATCH_WIDTH);
+            let top = y + (height - px(29)) / 2 - px(2);
+            if p.can_batch {
+                round(
+                    md,
+                    RECT {
+                        left,
+                        top,
+                        right: w - px(13),
+                        bottom: top + px(29),
+                    },
+                    theme::mix(bg, accent, if p.selected == BATCH_MOVE { 46 } else { 26 }),
+                    px(7),
+                );
+            }
+            SelectObject(md, small);
+            let label = if p.can_batch {
+                format!("移动全部 {}", a.hint)
+            } else if p.has_query {
+                "无匹配结果".into()
+            } else {
+                "搜索后可移动".into()
+            };
+            draw_text(
+                md,
+                &label,
+                left,
+                y - px(2),
+                w - px(13),
+                height,
+                if p.can_batch { accent } else { muted },
+                DT_CENTER,
+            );
         } else if a.id >= NOTE {
             let active = p.selected == a.id;
-            let divider = theme::mix(bg, fg, 26);
+            let shown = a.hint == "已显示";
             if active {
                 round(
                     md,
@@ -1645,73 +1926,75 @@ unsafe fn paint_popup(p: &Pop) {
                         right: w - px(7),
                         bottom: y + height - 1,
                     },
-                    theme::mix(bg, accent, 31),
-                    px(8),
+                    theme::mix(bg, accent, if night { 40 } else { 19 }),
+                    px(9),
                 );
             }
-            fill(
-                md,
-                RECT {
-                    left: px(14),
-                    top: y + height - 1,
-                    right: w - px(14),
-                    bottom: y + height,
-                },
-                divider,
-            );
+            if !active {
+                fill(
+                    md,
+                    RECT {
+                        left: px(57),
+                        top: y + height - 1,
+                        right: w - px(14),
+                        bottom: y + height,
+                    },
+                    theme::mix(bg, fg, 23),
+                );
+            }
+            let tone = workspace_tone(a.tone, night).unwrap_or(muted);
             SelectObject(md, icons);
-            draw_text(md, a.icon, px(12), y, px(40), height, accent, DT_CENTER);
-            SelectObject(md, f);
+            icon_tile(md, a.icon, px(15), y + height / 2, 33, bg, tone);
+            let action = action_rect(w, y, height);
+            let left = px(58);
+            let right = action.left - px(9);
             let single = a.detail.is_empty();
+            SelectObject(md, strong);
             draw_text(
                 md,
                 &a.name,
-                px(45),
-                y + if single { 0 } else { px(5) },
-                w - px(117),
-                if single { height } else { px(23) },
-                fg,
-                DT_NOPREFIX,
+                left,
+                y + if single { 0 } else { px(6) },
+                right,
+                if single { height } else { px(24) },
+                if shown { fg } else { muted },
+                0,
             );
             SelectObject(md, small);
             if !single {
-                draw_text(
-                    md,
-                    &a.detail,
-                    px(45),
-                    y + px(26),
-                    w - px(117),
-                    px(18),
-                    muted,
-                    DT_NOPREFIX,
-                );
+                draw_text(md, &a.detail, left, y + px(29), right, px(21), muted, 0);
             }
-            let visible = a.hint == "已显示";
-            let action = RECT {
-                left: w - px(108),
-                right: w - px(14),
-                top: y + px(11),
-                bottom: y + height - px(11),
-            };
             round(
                 md,
                 action,
-                theme::mix(bg, if visible { accent } else { fg }, 27),
+                theme::mix(
+                    bg,
+                    if shown { fg } else { accent },
+                    if shown { 15 } else { 30 },
+                ),
                 px(7),
             );
-            let status = if visible {
-                "已显示 · 隐藏"
-            } else {
-                "已隐藏 · 显示"
-            };
+            let color = if shown { muted } else { accent };
+            SelectObject(md, icons);
             draw_text(
                 md,
-                status,
-                action.left,
-                action.top,
-                action.right,
-                action.bottom - action.top,
-                if visible { accent } else { muted },
+                if shown { "\u{e7b3}" } else { "\u{ed1a}" },
+                action.left + px(4),
+                y,
+                action.left + px(26),
+                height,
+                color,
+                DT_CENTER,
+            );
+            SelectObject(md, small);
+            draw_text(
+                md,
+                if shown { "隐藏" } else { "显示" },
+                action.left + px(26),
+                y,
+                action.right - px(5),
+                height,
+                color,
                 DT_CENTER,
             );
         } else if a.id == MANAGER_EMPTY {
@@ -1829,8 +2112,25 @@ unsafe fn paint_popup(p: &Pop) {
             } else {
                 c
             };
-            draw_text(md, a.icon, px(10), y, px(40), height, icon_color, DT_CENTER);
-            SelectObject(md, if a.id == -4 { small } else { f });
+            if let Some(group) = p
+                .group(a.id)
+                .filter(|_| matches!(p.page, WORKSPACES | ASSIGN))
+            {
+                let color = workspace_tone(group_tone(group, a.tone), night).unwrap_or(icon_color);
+                icon_tile(md, a.icon, px(11), y + height / 2, 26, bg, color);
+            } else {
+                draw_text(md, a.icon, px(10), y, px(40), height, icon_color, DT_CENTER);
+            }
+            SelectObject(
+                md,
+                if a.id == -4 {
+                    small
+                } else if current || (p.page == WORKSPACES && matches!(a.id, 900 | 903)) {
+                    strong
+                } else {
+                    f
+                },
+            );
             let end = if a.hint.is_empty() {
                 w - px(12)
             } else if p.page == 8 {
@@ -1934,7 +2234,7 @@ unsafe fn paint_popup(p: &Pop) {
     BitBlt(dc, 0, 0, w, r.bottom, md, 0, 0, SRCCOPY);
     SelectObject(md, old);
     SelectObject(md, prior);
-    for obj in [f, small, icons, bmp] {
+    for obj in [f, strong, title, small, icons, bmp] {
         DeleteObject(obj);
     }
     DeleteDC(md);
@@ -1986,6 +2286,19 @@ pub unsafe fn keys(msg: &MSG) -> bool {
     }
     let pos = ids.iter().position(|i| *i == p.selected);
     match msg.wParam {
+        9 if p.page == MANAGER && GetKeyState(17) < 0 => {
+            let n = p.groups.len() + 1;
+            if msg.lParam & (1 << 30) == 0 {
+                filter_group(
+                    &p,
+                    (p.group_filter + if GetKeyState(16) < 0 { n - 1 } else { 1 }) % n,
+                );
+            }
+        }
+        27 if p.page == MANAGER && p.has_query => {
+            SetWindowTextW(p.search, w!(""));
+        }
+        27 if p.page == MANAGER && p.group_filter != 0 => filter_group(&p, 0),
         27 if p.workspace_options.is_some() => invoke(&p, GROUP_BACK, false),
         27 => close(),
         70 if p.page == MANAGER && GetKeyState(17) < 0 => {
@@ -2020,7 +2333,9 @@ pub unsafe fn keys(msg: &MSG) -> bool {
         }
         38 | 40 if !ids.is_empty() => {
             let n = ids.len();
-            let i = if msg.wParam == 38 {
+            let i = if msg.wParam == 40 && p.page == MANAGER && pos.is_none() {
+                ids.iter().position(|&id| id == NOTE).unwrap_or(0)
+            } else if msg.wParam == 38 {
                 (pos.unwrap_or(0) + n - 1) % n
             } else {
                 pos.map_or(0, |i| (i + 1) % n)
@@ -2194,7 +2509,7 @@ unsafe extern "system" fn proc_popup(h: HWND, m: u32, w: usize, l: isize) -> isi
                     }
                     let toggle = p.page == MANAGER
                         && id >= NOTE
-                        && x >= width - px(108)
+                        && x >= width - px(ACTION_WIDTH)
                         && x < width - px(14);
                     invoke(&p, id, toggle);
                 } else if let Some(mut drag) = p.drag {
@@ -2268,6 +2583,34 @@ mod tests {
             match_note("轻笺", "\n# 第一行\r\n第二行📚", &["第二行"], true),
             Some(("第一行".into(), "第二行📚".into()))
         );
+    }
+    #[test]
+    fn group_filter_pages_do_not_overlap_the_batch_action() {
+        for scale in [96, 120, 144, 168, 192] {
+            let _scale = display::enter(scale);
+            for n in 0..=32 {
+                for choice in 0..=n {
+                    let w = px(384);
+                    let tabs = filter_tabs(w, n, choice);
+                    assert_eq!(tabs[0].2, 0);
+                    assert!(tabs.iter().any(|t| t.2 == choice));
+                    assert!(tabs.iter().all(|&(l, r, i)| l < r
+                        && r < w - px(BATCH_WIDTH)
+                        && (i <= n || i == usize::MAX)));
+                    assert_eq!(tabs.last().unwrap().2 == usize::MAX, n > 3);
+                    assert!(tabs.windows(2).all(|pair| pair[0].1 <= pair[1].0));
+                }
+            }
+        }
+    }
+    #[test]
+    fn automatic_group_colors_respect_explicit_choices() {
+        assert_eq!(group_tone("开发", 0), 5);
+        for tone in 1..=6 {
+            assert_eq!(group_tone("开发", tone), tone);
+            assert!(!dark(workspace_tone(tone, true).unwrap()));
+            assert!(dark(workspace_tone(tone, false).unwrap()));
+        }
     }
     #[test]
     fn swatch_status() {

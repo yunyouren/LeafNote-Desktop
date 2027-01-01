@@ -89,7 +89,10 @@ pub unsafe fn workspace_test(op:isize)->isize {
                 serde_json::json!({"id":row.id,"y":mid,"name":row.name,"hint":row.hint,
                     "icon":row.icon,"tone":row.tone,"enabled":p.enabled(row.id)})
             }).collect();
+            let tabs:Vec<_>=filter_tabs(width,p.groups.len(),p.group_filter).into_iter()
+                .map(|(l,r,i)|serde_json::json!({"x":(l+r)/2,"index":i as isize})).collect();
             let menu=serde_json::json!({"page":p.page,"owner":p.owner as isize,"offset":p.offset,
+                "tabs":tabs,"filter":p.group_filter,"groups":p.groups,"matches":p.targets.len(),"selected":p.selected,
                 "x":px(60),"nextX":width-px(30),"statusX":width-px(55),"rows":rows});
             std::fs::write(path().with_file_name("workspace-menu.json"),menu.to_string()).unwrap();
             return p.h as isize;
@@ -130,6 +133,20 @@ pub unsafe fn workspace_test(op:isize)->isize {
             }
             return 1;
         }
+        222..=225=>{
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardState,SetKeyboardState};
+            let Some(p)=current() else{return 0};
+            let mut state=[0u8;256];
+            if GetKeyboardState(state.as_mut_ptr())==0{return 0;}
+            let mut staged=state;
+            staged[17]=if op>=224{128}else{0};
+            staged[16]=if op==225{128}else{0};
+            if SetKeyboardState(staged.as_ptr())==0{return 0;}
+            let msg=MSG{hwnd:p.search,message:WM_KEYDOWN,wParam:match op{222=>27,223=>40,_=>9},..zeroed()};
+            let ok=keys(&msg);
+            SetKeyboardState(state.as_ptr());
+            return ok as isize;
+        }
         221=>{
             let Some(p)=current() else{return 0};
             // Release real capture on its owning thread so Windows sends WM_CAPTURECHANGED.
@@ -148,7 +165,8 @@ pub unsafe fn workspace_test(op:isize)->isize {
     let mut y=px(8);
     for row in &p.items {
         if row.id==op as i32 || (op==5 && row.name=="论文") {
-            SendMessageW(p.h,WM_LBUTTONUP,0,(((y+row.height()/2)<<16)|px(60)) as isize);
+            let x=if p.page==MANAGER && row.id==920{rect(p.h).right-px(55)}else{px(60)};
+            SendMessageW(p.h,WM_LBUTTONUP,0,(((y+row.height()/2)<<16)|x) as isize);
             return 1;
         }
         y+=row.height();
@@ -157,7 +175,7 @@ pub unsafe fn workspace_test(op:isize)->isize {
 }
 '@
     if($Mode -eq 'showcase'){
-        Edit-Stage src/popup.rs '100..=149=>return' '250..=253=>return qa_showcase(a[0],op),100..=149=>return'
+        Edit-Stage src/popup.rs '100..=149=>return' '250..=255=>return qa_showcase(a[0],op),100..=149=>return'
     }
     Edit-Stage src/platform/windows.rs 'WM_APP if w==510' 'WM_APP if w==530=>return popup::workspace_test(l), WM_APP if w==510'
     Edit-Stage src/platform/windows.rs 'WM_APP if w==510' 'WM_APP if w==520=>return hotkeys::check(h) as isize, WM_APP if w==510'

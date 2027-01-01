@@ -38,7 +38,8 @@ pub(crate) use app::{
 };
 use model::{Note, View};
 pub(crate) use platform::windows::{
-    action, add, add_inner, advanced, font, mode, procwin, rect, tray, ui_font, CLASS, COLORS,
+    action, add, add_inner, advanced, font, mode, procwin, rect, tray, ui_font, ui_weight, CLASS,
+    COLORS,
 };
 use popup::menu;
 pub(crate) use runtime::{handles, px, with, DPI, FAILED, HOST, PENDING, TASK, V};

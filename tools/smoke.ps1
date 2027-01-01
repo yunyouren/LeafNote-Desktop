@@ -382,6 +382,7 @@ function Get-WorkspaceMenu {
 function Click-WorkspaceRow($menu,$row,[string]$mode='click'){
     if(!$row){return $false}
     $x=switch($mode){'next' {$menu.nextX}; 'status' {$menu.statusX}; default {$menu.x}}
+    if($menu.page -eq 3 -and $row.id -in 920,922){$x=$menu.statusX}
     $point=[int]$x+65536*[int]$row.y
     if($mode -eq 'post'){
         return [LeafWorkspaceWin]::PostMessage($menu.hwnd,514,0,$point)
@@ -502,6 +503,38 @@ try{
     $a=Invoke-WorkspaceTest 100
     $b=Invoke-WorkspaceTest 101
     $ungrouped=Invoke-WorkspaceTest 102
+    Open-WorkspaceManager
+    $before=(Get-FileHash $file).Hash
+    $panel=Get-WorkspaceMenu
+    $tabY=($panel.rows | Where-Object id -eq 922).y
+    $headerY=($panel.rows | Where-Object id -eq 920).y
+    [void][LeafWin]::SendMessage($panel.hwnd,514,0,[int]($panel.x+65536*$headerY))
+    Check-Workspace ((Get-WorkspaceMenu).page -eq 3) 'manager title is inert outside the switcher button'
+    $more=($panel.tabs | Where-Object index -eq -1).x
+    [void][LeafWin]::SendMessage($panel.hwnd,514,0,[int]($more+65536*$tabY))
+    $page=Get-WorkspaceMenu
+    Check-Workspace ($page.filter -eq 4 -and $page.matches -gt 0) 'more groups advances to the fourth group'
+    [void](Invoke-WorkspaceTest 224)
+    Check-Workspace ((Get-WorkspaceMenu).filter -eq 0) 'Ctrl+Tab wraps the list filter to all groups'
+    [void](Invoke-WorkspaceTest 225)
+    Check-Workspace ((Get-WorkspaceMenu).filter -eq 4) 'Ctrl+Shift+Tab wraps in reverse'
+    [void](Invoke-WorkspaceTest 222)
+    $tab=($panel.tabs | Where-Object index -eq 1).x
+    [void][LeafWin]::SendMessage($panel.hwnd,514,0,[int]($tab+65536*$tabY))
+    $page=Get-WorkspaceMenu
+    $expected=@($fixture | Where-Object group -eq $panel.groups[0]).Count
+    Check-Workspace ($page.filter -eq 1 -and $page.matches -eq $expected -and !($page.rows | Where-Object id -eq 922).enabled) 'group filter limits the list and leaves empty-query batch disabled'
+    [void](Invoke-WorkspaceTest 223)
+    Check-Workspace ((Get-WorkspaceMenu).selected -eq 1000) 'Down selects the first result'
+    $search=[LeafWorkspaceWin]::FindWindowEx($page.hwnd,[IntPtr]::Zero,'Edit',[IntPtr]::Zero)
+    [void][LeafWin]::SendMessage($search,12,0,'绝无匹配')
+    Check-Workspace ((Get-WorkspaceMenu).matches -eq 0) 'query intersects the group filter'
+    [void](Invoke-WorkspaceTest 222)
+    $page=Get-WorkspaceMenu
+    Check-Workspace ($page.filter -eq 1 -and $page.matches -eq $expected) 'first Escape clears search and preserves group'
+    [void](Invoke-WorkspaceTest 222)
+    $page=Get-WorkspaceMenu
+    Check-Workspace ($page.filter -eq 0 -and $page.matches -eq $fixture.Count -and (Get-FileHash $file).Hash -eq $before -and [LeafWin]::IsWindowVisible($a) -and [LeafWin]::IsWindowVisible($b) -and [LeafWin]::IsWindowVisible($ungrouped)) 'second Escape restores all results without changing the desktop or data'
     Select-Workspace '项目甲'
     $previous=Get-PreviousWorkspace
     $clicked=Click-WorkspaceId 929

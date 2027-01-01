@@ -56,6 +56,15 @@ unsafe fn qa_showcase(h: HWND, op: isize) -> isize {
         250 => search(HOST.get()),
         251 => switcher(HOST.get()),
         252 => close(),
+        254 | 255 => {
+            if op == 254 { ShowWindow(h, SW_HIDE); }
+            search(HOST.get());
+            let Some(p) = current() else { return 0 };
+            SetWindowTextW(p.search, if op == 254 { w!("生活") } else { w!("未找到的标题") });
+            if op == 254 {
+                CURRENT.with_borrow_mut(|menu| menu.as_mut().unwrap().selected = NOTE);
+            }
+        }
         253 => {
             if !files::begin_edit(h) {
                 return 0;
@@ -75,7 +84,7 @@ unsafe fn qa_showcase(h: HWND, op: isize) -> isize {
         }
         _ => return 0,
     }
-    if matches!(op, 250 | 251) {
+    if matches!(op, 250 | 251 | 254 | 255) {
         let Some(p) = current() else { return 0 };
         let _menu_scale = display::window(p.h);
         InvalidateRect(p.h, null(), 0);

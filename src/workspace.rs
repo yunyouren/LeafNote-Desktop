@@ -56,7 +56,11 @@ thread_local! { static PREVIOUS: RefCell<Option<Option<String>>> = const { RefCe
 
 pub fn icon(group: &str) -> &'static str {
     let text = group.to_lowercase();
-    if text.contains("工作") || text.contains("项目") || text.contains("任务") {
+    if text.contains("工作")
+        || text.contains("项目")
+        || text.contains("任务")
+        || text.contains("开发")
+    {
         "\u{e821}"
     } else if text.contains("读") || text.contains("书") || text.contains("论文") {
         "\u{e8a1}"

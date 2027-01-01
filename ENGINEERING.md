@@ -50,7 +50,7 @@ pwsh -NoProfile -File tools/verify.ps1 -OutDir target/release-check
 
 v0.9.37 使用原有工作区字段和原子提交。工作区菜单的图标由组名确定性推导，不写入额外配置。管理中心批量移动先复制搜索结果窗口句柄，再关闭弹层并通过 `workspace::apply` 一次提交。保存失败时不改变窗口显示和分组标记。
 
-回归命令为 `pwsh -NoProfile -File tools/qa.ps1 -Mode smoke -Work work/qa37`。应检查管理中心的四行头部、搜索结果、工作区入口和批量移动入口同时保留。工作区切换后再次打开菜单，确认“恢复上次”只在成功切换后出现。
+回归命令为 `pwsh -NoProfile -File tools/qa.ps1 -Mode smoke -Work work/qa37`。检查管理中心的标题与工作区、搜索、筛选与批量操作三行头部同时保留。分组筛选不应改动窗口可见性和数据。用四组验证翻页、Ctrl+Tab 正反向切换和 Esc 逐层返回。工作区切换后再次打开菜单，确认“恢复上次”只在成功切换后出现。
 
 新增回归用 11 张命中便签和非命中对照，从第二页执行移动。验证状态按钮及右键目标、锁定文件失败后原文与队列不变、空查询和无匹配禁用、历史往返及失效清理。原包 final3 只移动第二页的 3 张。对照日志见工作区 work/qa37release/baseline.log 与 verify.log。
 

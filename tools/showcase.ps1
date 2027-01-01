@@ -79,8 +79,9 @@ $notes=foreach($sample in $fixtures){
 ConvertTo-Json -InputObject $notes -Depth 6 | Set-Content $file
 Start-TestNotes
 try{
-    foreach($op in 250,251){
-        $name=if($op -eq 250){'manager'}else{'workspaces'}
+    $scenes=[ordered]@{'manager'=250;'workspaces'=251;'filtered'=254;'no-match'=255}
+    foreach($name in $scenes.Keys){
+        $op=$scenes[$name]
         $frame="$dir/popup.bin"
         if(Test-Path $frame){Move-Item -LiteralPath $frame -Destination "$root/previous-$op.bin"}
         Invoke-Scene $op
@@ -92,7 +93,7 @@ try{
 
 Add-Type -AssemblyName System.Drawing
 $out=New-Item -ItemType Directory "$root/screens"
-foreach($name in 'tabs','coast','editor','manager','workspaces'){
+foreach($name in 'tabs','coast','editor','manager','workspaces','filtered','no-match'){
     $bytes=[IO.File]::ReadAllBytes("$root/$name.bin")
     $w=[BitConverter]::ToInt32($bytes,0)
     $height=[BitConverter]::ToInt32($bytes,4)

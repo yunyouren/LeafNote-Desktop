@@ -43,12 +43,15 @@ pub(crate) unsafe fn font(sz: i32) -> HFONT {
     ui_font(sz, CLEARTYPE_QUALITY as u32)
 }
 pub(crate) unsafe fn ui_font(sz: i32, quality: u32) -> HFONT {
+    ui_weight(sz, 400, quality)
+}
+pub(crate) unsafe fn ui_weight(sz: i32, weight: i32, quality: u32) -> HFONT {
     CreateFontW(
         -px(sz),
         0,
         0,
         0,
-        400,
+        weight,
         0,
         0,
         0,
