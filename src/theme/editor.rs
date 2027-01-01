@@ -159,7 +159,7 @@ fn native_input_opacity() {
     s.opacity = 85;
     assert_eq!(input_alpha(&s), 255);
 }
-fn input_alpha(s: &Style) -> u8 {
+pub(super) fn input_alpha(s: &Style) -> u8 {
     // Native controls, selection and caret all share this alpha.
     if s.kind == 1 || s.opacity < 35 {
         255
@@ -180,7 +180,7 @@ pub(super) unsafe fn begin_input(h: HWND) {
             clear_layer(h);
         }
     }
-    corner_preference(h);
+    frame::refresh(h);
 }
 pub unsafe fn title_start(h: HWND) {
     edit(h, false);
@@ -226,8 +226,8 @@ pub unsafe fn title_start(h: HWND) {
         v.title_auto = auto.is_some();
         v.editing = true;
     });
-    begin_input(h);
     refresh_brush(h);
+    begin_input(h);
     input::observe(t);
     SendMessageW(t, WM_SETFONT, f as usize, 1);
     SendMessageW(t, 0xc5, 4096, 0);
@@ -534,6 +534,29 @@ pub unsafe fn draw_text(
     color: u32,
     align: u32,
 ) {
+    if right <= x || height <= 0 || text.is_empty() {
+        return;
+    }
+    let area = RECT {
+        left: x,
+        top: y,
+        right,
+        bottom: y + height,
+    };
+    if GetMapMode(dc) == MM_TEXT
+        && (RectVisible(dc, &area) == 0
+            || paint_label(
+                dc,
+                GetCurrentObject(dc, OBJ_FONT as u32),
+                None,
+                text,
+                area,
+                color,
+                align,
+            ))
+    {
+        return;
+    }
     SetTextColor(dc, rgb(color));
     label(
         dc,
@@ -622,18 +645,18 @@ fn status_inset(w: i32, pad: i32) -> i32 {
 fn step(w: i32) -> i32 {
     ((w - px(70)) / 6).clamp(px(24), px(36))
 }
-// Only rasterize the static caption. The editable controls retain native input,
-// selection and caret handling. Nothing is retained between paints.
-unsafe fn paint_caption(
+// Use the reading mask for small native labels and icons too. Leave actual
+// edit controls, caret, IME and selection to the system.
+unsafe fn paint_label(
     dest: HDC,
     head: HFONT,
-    s: &Style,
+    header: Option<&Style>,
     text: &str,
-    w: i32,
-    bar: i32,
-    bg: u32,
+    area: RECT,
     fg: u32,
+    align: u32,
 ) -> bool {
+    let (w, bar) = (area.right - area.left, area.bottom - area.top);
     if w <= 0 || bar <= 0 {
         return false;
     }
@@ -662,20 +685,18 @@ unsafe fn paint_caption(
     mask_scale(dc);
     SetBkMode(dc, 1);
     let orig = SelectObject(dc, head);
-    let pad = px(s.pad);
-    draw_text(
+    let start = header.map_or(0, |s| {
+        px(s.pad) + if s.decoration == 2 { 0 } else { px(17) }
+    });
+    SetTextColor(dc, 0xffffff);
+    label(
         dc,
         text,
-        pad + if s.decoration == 2 { 0 } else { px(17) },
+        start,
         0,
         w,
         bar,
-        0xffffff,
-        match s.align {
-            1 => DT_CENTER,
-            2 => DT_RIGHT,
-            _ => 0,
-        },
+        DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | align,
     );
     GdiFlush();
     SelectObject(dc, orig);
@@ -685,15 +706,34 @@ unsafe fn paint_caption(
     let pixels = std::slice::from_raw_parts_mut(data.cast::<u32>(), (w * bar) as usize);
     resolve_mask(src, pitch, w as usize, pixels);
     for p in pixels.iter_mut() {
-        *p = mix(bg, fg, glyph_coverage(*p));
+        let a = glyph_coverage(*p);
+        *p = (a << 24) | mix(0, fg, a);
     }
-    header_mark(s, pad, bar, note_accent(s), |x, y, c, a| {
-        if x >= 0 && x < w && y >= 0 && y < bar {
-            let p = &mut pixels[(y * w + x) as usize];
-            *p = mix(*p, c, a);
-        }
-    });
-    let ok = BitBlt(dest, 0, 0, w, bar, dc, 0, 0, SRCCOPY) != 0;
+    if let Some(s) = header {
+        header_mark(s, px(s.pad), bar, note_accent(s), |x, y, c, a| {
+            if x >= 0 && x < w && y >= 0 && y < bar {
+                pixels[(y * w + x) as usize] = (a << 24) | mix(0, c, a);
+            }
+        });
+    }
+    let ok = GdiAlphaBlend(
+        dest,
+        area.left,
+        area.top,
+        w,
+        bar,
+        dc,
+        0,
+        0,
+        w,
+        bar,
+        BLENDFUNCTION {
+            BlendOp: 0,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: 1,
+        },
+    ) != 0;
     SelectObject(dc, old);
     DeleteObject(frame);
     DeleteObject(mask);
@@ -796,7 +836,25 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
             let text = caption(h);
             let tools = s.tools == 0 || s.tools == 1 && with(h, |v| v.hover);
             let width = w - px(if tools && s.align != 0 { 112 } else { 76 });
-            if !paint_caption(dc, head, &s, &text, width, bar, header_bg, title_color) {
+            let align = match s.align {
+                1 => DT_CENTER,
+                2 => DT_RIGHT,
+                _ => 0,
+            };
+            if !paint_label(
+                dc,
+                head,
+                Some(&s),
+                &text,
+                RECT {
+                    left: 0,
+                    top: 0,
+                    right: width,
+                    bottom: bar,
+                },
+                title_color,
+                align,
+            ) {
                 let pad = px(s.pad);
                 if s.decoration != 2 {
                     let half = if s.decoration == 1 { px(8) } else { px(6) };
@@ -818,14 +876,10 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
                     &text,
                     pad + if s.decoration == 2 { 0 } else { px(17) },
                     0,
-                    w - px(76),
+                    width,
                     bar,
                     title_color,
-                    match s.align {
-                        1 => DT_CENTER,
-                        2 => DT_RIGHT,
-                        _ => 0,
-                    },
+                    align,
                 );
             }
         }
@@ -877,7 +931,7 @@ pub(super) unsafe fn draw_editor(h: HWND, dc: HDC, clip: RECT) {
                 bottom: done.bottom - 1,
             },
             button,
-            px(12),
+            px(12) - 1,
         );
         if !warning {
             let mark = glyph(14);

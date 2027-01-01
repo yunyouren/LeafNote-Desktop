@@ -21,6 +21,25 @@ unsafe fn qa_capture(dc: HDC, w: i32, height: i32, child: HWND, name: &str) {
         RestoreDC(copy, saved);
     }
     GdiFlush();
+    if name == "editor.bin" {
+        // Rejoin the actual owned perimeter buffer with the native HWND's
+        // client clip. No desktop pixels, caret, IME or DWM effects are captured.
+        let owner = GetParent(child);
+        assert!(!with(owner, |v| v.input_frame).is_null());
+        let edge = fs::read(path().with_file_name("outline.bin")).unwrap();
+        assert_eq!(edge.len(), (w * height * 4) as usize);
+        let rgn = CreateRectRgn(0, 0, 0, 0);
+        assert!(GetWindowRgn(owner,rgn) > 0);
+        let pixels = std::slice::from_raw_parts_mut(data.cast::<u32>(), (w*height) as usize);
+        for (i, pixel) in pixels.iter_mut().enumerate() {
+            if PtInRegion(rgn, i as i32 % w, i as i32 / w) != 0 {
+                *pixel |= 0xff000000;
+            } else {
+                *pixel = u32::from_le_bytes(edge[i*4..i*4+4].try_into().unwrap());
+            }
+        }
+        DeleteObject(rgn);
+    }
     let bytes = std::slice::from_raw_parts(data.cast::<u8>(), (w * height * 4) as usize);
     let mut buf = Vec::from(w.to_le_bytes());
     buf.extend(height.to_le_bytes());

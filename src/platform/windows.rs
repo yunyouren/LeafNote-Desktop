@@ -211,6 +211,7 @@ pub(crate) unsafe fn add_inner(note: Option<Note>, hidden: bool) {
             targets: vec![],
             hits: vec![],
             editing: false,
+            input_frame: nil(),
             hover: false,
             hot_tool: None,
             pressed_tool: None,
@@ -518,12 +519,14 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                         v.source = None;
                         v.resizing = false;
                     });
+                    frame::clear(h);
                 } else if flags & SWP_SHOWWINDOW != 0 && with(h, |v| std::mem::take(&mut v.hidden))
                 {
                     if files::active(h) {
                         files::start(h);
                     }
                     theme::restore_backdrop(h);
+                    frame::refresh(h);
                     InvalidateRect(h, null(), 0);
                 }
             }
@@ -682,8 +685,11 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                     }
                 });
                 if msg == WM_SIZE {
+                    frame::refresh(h);
                     layout(h);
                     render(h);
+                } else {
+                    frame::follow(h);
                 }
                 dirty();
                 return 0;
@@ -710,7 +716,7 @@ pub(crate) unsafe extern "system" fn procwin(h: HWND, msg: u32, w: usize, l: isi
                 let (fold, depth) = with(h, |v| {
                     (
                         v.n.fold,
-                        if v.editing {
+                        if v.editing && v.input_frame.is_null() {
                             0
                         } else {
                             v.n.style.as_ref().unwrap().depth

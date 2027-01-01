@@ -54,6 +54,7 @@ src/workspace.rs
 src/theme.rs
 src/theme/editor.rs
 src/theme/files.rs
+src/theme/frame.rs
 src/theme/layers.rs
 src/theme/markdown.rs
 src/theme/night.json

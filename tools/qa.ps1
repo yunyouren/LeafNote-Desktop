@@ -47,6 +47,7 @@ if($Mode -eq 'centerperf'){
     Edit-Stage Studio.cs 'MessageBox.Show(ex.Message,"轻笺 · 设置中心");' 'File.WriteAllText(Path.Combine(DataRoot(),"center-error"),ex.ToString());'
 }
 if($Mode -eq 'showcase'){
+    Edit-Stage src/theme/frame.rs 'let mut pos = POINT::default();' 'fs::write(path().with_file_name("outline.bin"),std::slice::from_raw_parts(p.as_ptr().cast::<u8>(),p.len()*4)).unwrap(); let mut pos = POINT::default();'
     Edit-Stage src/theme/editor.rs 'pub(super) unsafe fn draw_editor(' 'pub(crate) unsafe fn draw_editor('
     Edit-Stage src/theme.rs 'let blend = BLENDFUNCTION {' 'let mut data=Vec::from(w.to_le_bytes());data.extend(ht.to_le_bytes());for value in p.iter(){data.extend(value.to_le_bytes());}fs::write(path().with_file_name("reading.bin"),data).unwrap();let blend = BLENDFUNCTION {'
     Edit-Stage src/popup.rs 'BitBlt(dc, 0, 0, w, r.bottom, md, 0, 0, SRCCOPY);' 'qa_capture(md,w,r.bottom,p.search,"popup.bin"); BitBlt(dc, 0, 0, w, r.bottom, md, 0, 0, SRCCOPY);'

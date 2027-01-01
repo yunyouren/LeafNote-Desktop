@@ -265,6 +265,15 @@ pub unsafe fn visual_matrix(h: HWND) -> isize {
         let (mut child, mut window) = (RECT::default(), RECT::default());
         GetWindowRect(e, &mut child);
         GetWindowRect(h, &mut window);
+        let border = with(h,|v| v.input_frame);
+        let mut outer = RECT::default();
+        let region = CreateRectRgn(0,0,0,0);
+        let aligned = !border.is_null() && IsWindowVisible(border)!=0
+            && GetWindowRect(border,&mut outer)!=0 && EqualRect(&outer,&window)!=0
+            && GetWindowRgn(h,region)>0 && PtInRegion(region,0,0)==0
+            && PtInRegion(region,width/2,height/2)!=0;
+        DeleteObject(region);
+        if !aligned { return -(dpi as isize * 10 + 9); }
         if child.left - window.left != px(s.pad)
             || child.top - window.top != top
             || child.right > window.right
@@ -286,7 +295,8 @@ pub unsafe fn visual_matrix(h: HWND) -> isize {
         last_font = size;
         SendMessageW(e, 0xb6, 0, -SendMessageW(e, 0xce, 0, 0));
         edit(h, false);
-        if reading != fs::read(reading_path).unwrap() {
+        if IsWindow(border)!=0 || !with(h,|v| v.input_frame).is_null()
+            || reading != fs::read(reading_path).unwrap() {
             return -(dpi as isize * 10 + 6);
         }
         fs::write(dir.join(format!("{dpi}-reading.bin")), reading).unwrap();

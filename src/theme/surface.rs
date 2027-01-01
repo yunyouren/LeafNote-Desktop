@@ -56,6 +56,39 @@ fn coverage(u: f32, v: f32, radius: f32, distance: f32) -> f32 {
     (start - left + half * sum).clamp(0., 1.)
 }
 
+// The centre of an even-width glyph sits between two physical pixels.
+pub(super) fn shape_alpha(x: i32, y: i32, half: i32, radius: i32) -> f32 {
+    if half <= 0 {
+        return 0.;
+    }
+    let u = (half - x.max(-x - 1)) as f32 - 0.5;
+    let v = (half - y.max(-y - 1)) as f32 - 0.5;
+    let r = radius.clamp(0, half) as f32;
+    if u >= r || v >= r {
+        return (u.min(v) + 0.5).clamp(0., 1.);
+    }
+    coverage(u, v, r, r - ((r - u).powi(2) + (r - v).powi(2)).sqrt())
+}
+
+// Area of a unit pixel cut by a straight edge with unit normal (nx, ny).
+// The projection of a square has a flat centre and triangular tails.
+fn cut_coverage(d: f32, ny: f32) -> f32 {
+    if d.abs() >= 0.71 {
+        return if d > 0. { 1. } else { 0. };
+    }
+    let nx = (1. - ny * ny).max(0.).sqrt();
+    let (a, b) = (nx.max(ny), nx.min(ny));
+    if d.abs() <= (a - b) * 0.5 || b == 0. {
+        return (0.5 + d / a).clamp(0., 1.);
+    }
+    let tail = ((a + b) * 0.5 - d.abs()).max(0.).powi(2) / (2. * a * b);
+    if d < 0. {
+        tail
+    } else {
+        1. - tail
+    }
+}
+
 // Coverage for filled regions uses the same pixel centres as the window corners.
 pub(super) fn region_alpha(x: i32, y: i32, w: i32, h: i32, radius: i32, card: bool) -> u32 {
     let u = x.min(w - 1 - x) as f32 + 0.5;
@@ -189,7 +222,7 @@ pub(super) fn finish(p: &mut [u32], w: i32, h: i32, s: &Style) {
                 continue;
             }
             let outer = if clipped {
-                (distance + 0.5).clamp(0., 1.)
+                cut_coverage(distance, cut_normal)
             } else {
                 coverage(u, v, r, distance)
             };
@@ -208,7 +241,7 @@ pub(super) fn finish(p: &mut [u32], w: i32, h: i32, s: &Style) {
             if edge > 0 && (s.shape == 0 || face >> 24 > 0) {
                 let e = edge as f32;
                 let inner = if clipped {
-                    (distance - e + 0.5).clamp(0., 1.)
+                    cut_coverage(distance - e, cut_normal)
                 } else {
                     coverage(
                         u - e,
@@ -232,6 +265,29 @@ pub(super) fn finish(p: &mut [u32], w: i32, h: i32, s: &Style) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glyphs_integrate_the_disc_and_edges_without_a_half_pixel_bias() {
+        for r in [3, 5, 7, 8, 12, 16] {
+            let mut area = 0.;
+            for x in -r..r {
+                for y in -r..r {
+                    let a = shape_alpha(x, y, r, r);
+                    assert_eq!(a, shape_alpha(-1 - y, x, r, r));
+                    assert_eq!(shape_alpha(x, y, r, 0), 1.);
+                    area += a;
+                }
+            }
+            assert!((area - std::f32::consts::PI * (r * r) as f32).abs() < 0.2);
+        }
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        for i in 0..=16 {
+            let t = i as f32 / 16.;
+            let a = cut_coverage(-t * q, q);
+            assert!((a - (1. - t).powi(2) * 0.5).abs() < 0.0001);
+            assert!((a + cut_coverage(t * q, q) - 1.).abs() < 0.0001);
+        }
+    }
+
     #[test]
     fn card_rim_is_symmetric_and_not_clipped() {
         for radius in [1, 4, 9, 18] {

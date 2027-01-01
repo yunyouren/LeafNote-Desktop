@@ -97,7 +97,7 @@ foreach($name in 'tabs','coast','editor','manager','workspaces'){
     $w=[BitConverter]::ToInt32($bytes,0)
     $height=[BitConverter]::ToInt32($bytes,4)
     if($bytes.Length -ne 8+$w*$height*4 -or $w -le 0 -or $height -le 0){throw "Invalid frame $name"}
-    $format=if($name -in 'tabs','coast'){'Format32bppPArgb'}else{'Format32bppRgb'}
+    $format=if($name -in 'tabs','coast','editor'){'Format32bppPArgb'}else{'Format32bppRgb'}
     $image=[Drawing.Bitmap]::new($w,$height,[Drawing.Imaging.PixelFormat]$format)
     try{
         $pixels=$image.LockBits([Drawing.Rectangle]::new(0,0,$w,$height),'WriteOnly',$image.PixelFormat)

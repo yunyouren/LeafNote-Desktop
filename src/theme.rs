@@ -1,5 +1,6 @@
 pub mod editor;
 pub(crate) mod files;
+pub(crate) mod frame;
 mod layers;
 mod markdown;
 pub(crate) mod panels;
@@ -30,10 +31,15 @@ fn header_mark(
     }
     if s.decoration == 0 {
         let rad = px(6);
-        for y in -rad..=rad {
-            for x in -rad..=rad {
-                let cov = (rad as f32 + 0.5 - ((x * x + y * y) as f32).sqrt()).clamp(0., 1.);
-                pixel(left + rad + x, bar / 2 + y, accent, (255. * cov) as u32);
+        for y in -rad..rad {
+            for x in -rad..rad {
+                let cov = surface::shape_alpha(x, y, rad, rad);
+                pixel(
+                    left + rad + x,
+                    bar / 2 + y,
+                    accent,
+                    (255. * cov + 0.5) as u32,
+                );
             }
         }
     }
@@ -1299,6 +1305,7 @@ pub unsafe fn edit(h: HWND, on: bool) {
         }
         ShowWindow(e, SW_HIDE);
         panels::finish(h);
+        frame::clear(h);
         editor::reading_corners(h);
         // Reset redirected painting before UpdateLayeredWindow can resume.
         editor::clear_layer(h);
@@ -1334,8 +1341,8 @@ pub unsafe fn leave(h: HWND) {
 // Distance to two round-ended segments, sampled at the physical pixel centre.
 fn check_alpha(x: i32, y: i32, r: i32) -> u32 {
     let r = r as f32;
-    let dx = x as f32 + 0.16 * r;
-    let dy = y as f32 - 0.34 * r;
+    let dx = x as f32 + 0.5 + 0.16 * r;
+    let dy = y as f32 + 0.5 - 0.34 * r;
     let t = ((dx.abs() - dy) * 0.5).clamp(0., if dx < 0. { 0.38 * r } else { 0.72 * r });
     let distance = ((dx.abs() - t).powi(2) + (dy + t).powi(2)).sqrt();
     ((0.12 * r + 0.5 - distance).clamp(0., 1.) * 255.) as u32
@@ -1737,39 +1744,28 @@ unsafe fn draw_note_inner(h: HWND, sample: Option<(usize, &mut [u8])>, backdrop_
     header_mark(&s, left, bar, accent, &mut pixel);
     for (cx, cy, color) in dots {
         let radius = px(5);
-        for dy in -radius..=radius {
-            for dx in -radius..=radius {
-                let alpha =
-                    (radius as f32 + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).clamp(0., 1.);
-                pixel(cx + dx, cy + dy, color, (alpha * 255.) as u32);
+        for dy in -radius..radius {
+            for dx in -radius..radius {
+                let alpha = surface::shape_alpha(dx, dy, radius, radius);
+                pixel(cx + dx, cy + dy, color, (alpha * 255. + 0.5) as u32);
             }
         }
     }
     let half = px(8);
     for (left, cy, yes) in boxes.into_iter().chain(cell_boxes) {
-        for y in -half..=half {
-            for x in -half..=half {
-                let corner = match s.check_shape {
-                    1 => half,
-                    2 => 1,
-                    _ => px(3),
-                };
-                let dx = (x.abs() - half + corner).max(0);
-                let dy = (y.abs() - half + corner).max(0);
-                let d = ((dx * dx + dy * dy) as f32).sqrt();
-                let inside = corner as f32 + 0.5 - d;
+        let corner = match s.check_shape {
+            1 => half,
+            2 => 0,
+            _ => px(3),
+        };
+        let stroke = (px(3) + 1) / 2;
+        for y in -half..half {
+            for x in -half..half {
+                let outer = surface::shape_alpha(x, y, half, corner);
                 let a = if yes {
-                    inside
+                    outer
                 } else {
-                    if s.check_shape == 2 {
-                        if x.abs().max(y.abs()) >= half - 1 {
-                            1.
-                        } else {
-                            0.
-                        }
-                    } else {
-                        inside.min(2.5 - inside)
-                    }
+                    outer - surface::shape_alpha(x, y, half - stroke, corner - stroke)
                 };
                 if a > 0. {
                     pixel(

@@ -59,6 +59,7 @@ pub(crate) struct View {
     pub(crate) font: HFONT,
     pub(crate) n: Note,
     pub(crate) editing: bool,
+    pub(crate) input_frame: HWND,
     pub(crate) hover: bool,
     pub(crate) hot_tool: Option<i32>,
     pub(crate) pressed_tool: Option<i32>,
